@@ -63,6 +63,12 @@ static class Win32
     public static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
 
     [DllImport("user32.dll")]
+    public static extern bool IsZoomed(IntPtr window);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLong")]
+    public static extern int GetWindowStyle(IntPtr window, int index);
+
+    [DllImport("user32.dll")]
     public static extern bool IsWindow(IntPtr window);
 
     [DllImport("user32.dll")]

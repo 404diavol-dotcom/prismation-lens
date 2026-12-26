@@ -183,7 +183,7 @@ class TrayApp : Form
         {
             ReturnToGame();
         }
-        else if (id != HotkeyWatcher.EscapeId && settingsForm == null)
+        else if (id != HotkeyWatcher.EscapeId && settingsForm == null && hotkeys.CanStart(id))
         {
             Start(id != HotkeyWatcher.AnywhereId);
         }

@@ -49,8 +49,13 @@ class ActiveWindow
         isAllowed = now != IntPtr.Zero && program != null && id != OwnId && !GameFreezer.IsForbidden(program);
     }
 
+    // When the taskbar hides itself, any maximized window is as big as the screen.
     bool FillsScreen()
     {
+        if (WindowTools.IsMaximizedWithTitle(window))
+        {
+            return false;
+        }
         Rectangle screen = Screen.FromHandle(window).Bounds;
         return WindowTools.AreaOf(window).Contains(screen);
     }

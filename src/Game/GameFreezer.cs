@@ -20,7 +20,7 @@ static class GameFreezer
         "startmenuexperiencehost shellexperiencehost textinputhost dwm csrss winlogon",
         "powershell pwsh cmd windowsterminal conhost code claude",
         "firefox chrome msedge brave opera browser",
-        "steam steamwebhelper discord");
+        "steam steamwebhelper discord telegram whatsapp");
 
     static readonly HashSet<string> OnlineGames = Words(
         "valorant-win64-shipping cs2 dota2 r5apex fortniteclient-win64-shipping",

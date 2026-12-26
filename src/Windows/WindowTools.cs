@@ -32,6 +32,14 @@ static class WindowTools
         return Win32.GetWindowRect(window, out area) ? area.ToRectangle() : Rectangle.Empty;
     }
 
+    // An ordinary window stretched by its maximize button. Fullscreen games have no title bar.
+    public static bool IsMaximizedWithTitle(IntPtr window)
+    {
+        const int styleIndex = -16;
+        const int titleBar = 0x00C00000;
+        return Win32.IsZoomed(window) && (Win32.GetWindowStyle(window, styleIndex) & titleBar) == titleBar;
+    }
+
     public static bool IsActive(IntPtr window)
     {
         return Win32.GetForegroundWindow() == window;
