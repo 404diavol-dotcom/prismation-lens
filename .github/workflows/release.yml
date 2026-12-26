@@ -1,0 +1,76 @@
+name: Release
+
+# A pushed tag v* builds Prismation.exe from this source and publishes the zip.
+# A manual run only checks the build and keeps the zip as an artifact.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check the version
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          if (-not (Select-String -Path src/App/AssemblyInfo.cs -SimpleMatch "AssemblyFileVersion(`"$version.0`")" -Quiet)) { throw "AssemblyInfo.cs does not say version $version" }
+
+      - name: Build
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path .\Prismation.exe)) { throw 'build failed' }
+
+      - name: Pack
+        id: pack
+        shell: pwsh
+        run: |
+          $name = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { 'test' }
+          $dir = 'out/Prismation'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item Prismation.exe, Prismation.ico, autostart.ps1, rules.txt, rules.en.txt, settings.example.txt, README.md, CHANGELOG.md, THIRD-PARTY.txt, LICENSE $dir
+          Copy-Item images $dir -Recurse
+          $zip = "Prismation-Lens-$name.zip"
+          Compress-Archive -Path $dir -DestinationPath $zip
+          $exe = (Get-FileHash Prismation.exe).Hash.ToLower()
+          $sum = (Get-FileHash $zip).Hash.ToLower()
+          $run = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          $text = (Get-Content .github/release-notes.md -Raw -Encoding utf8) + "`n---`nBuilt by GitHub Actions from commit $env:GITHUB_SHA ([log]($run)) / Собрано на GitHub Actions`n`n``````text`nSHA-256`n$sum  $zip`n$exe  Prismation.exe`n```````n"
+          Set-Content notes.md $text -Encoding utf8
+          "zip=$zip" >> $env:GITHUB_OUTPUT
+
+      - name: Sign the origin of the files
+        if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: |
+            Prismation.exe
+            ${{ steps.pack.outputs.zip }}
+
+      - name: Keep the test build
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-build
+          path: ${{ steps.pack.outputs.zip }}
+          retention-days: 3
+
+      - name: Publish
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIP: ${{ steps.pack.outputs.zip }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME $env:ZIP --verify-tag --title "Prismation Lens $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file notes.md
+          if ($LASTEXITCODE -ne 0) { throw 'publish failed' }

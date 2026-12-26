@@ -1,0 +1,104 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Windows.Forms;
+
+// Shown once, at the first start. The program does not work until the terms are accepted.
+class NoticeForm : CardForm
+{
+    const int FormWidth = 560;
+    const int FormHeight = 520;
+    const int Side = 36;
+    const int ContentWidth = FormWidth - 2 * Side;
+
+    public bool IsAccepted { get; private set; }
+
+    public NoticeForm() : base(FormWidth, FormHeight, 60)
+    {
+        Text = AppInfo.Name;
+        StartPosition = FormStartPosition.CenterScreen;
+        AddLanguageButtons(FormWidth - Side, 30);
+        Controls.Add(new SiteLink { Left = Side, Top = 404, Width = ContentWidth });
+        AddButton("Выйти", "Exit", new Rectangle(Side, 448, 130, 40), Close);
+        AddButton("Понятно, продолжить", "I understand, continue", new Rectangle(FormWidth - Side - 230, 448, 230, 40), Accept).IsPrimary = true;
+    }
+
+    static string[] Terms
+    {
+        get
+        {
+            return new[]
+            {
+                Language.Pick(
+                    "Программа бесплатная. Если вы за неё заплатили — вас обманули.",
+                    "The program is free. If you paid for it, you were scammed."),
+                Language.Pick(
+                    "Она предоставляется «как есть» (AS IS), без каких-либо гарантий.",
+                    "It is provided \"as is\", without any warranty."),
+                Language.Pick(
+                    "Она предназначена только для одиночных офлайн-игр. В сетевых играх заморозка может разорвать соединение или привести к бану.",
+                    "It is intended for single-player offline games only. In online games, freezing can disconnect you or get you banned."),
+                Language.Pick(
+                    "Все риски вы берёте на себя, включая риски для игровых и сторонних аккаунтов (например, Google) и потерю данных.",
+                    "You accept all risks, including risks to game and third-party accounts (such as Google) and loss of data."),
+                Language.Pick(
+                    "Снимок экрана и выбранные слова уходят только в ваш чат Gemini. Автор не получает никаких данных.",
+                    "The screenshot and the selected words go only to your own Gemini chat. The author receives no data.")
+            };
+        }
+    }
+
+    void Accept()
+    {
+        try
+        {
+            Settings.Save(new Dictionary<string, string>
+            {
+                { "notice_accepted", "1" },
+                { "ui_language", Language.IsEnglish ? "en" : "ru" }
+            });
+        }
+        catch (Exception e)
+        {
+            Log.Write("notice: " + e.Message);
+        }
+        IsAccepted = true;
+        Close();
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ActiveControl = null;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        PaintBackground(g, Point.Empty);
+        Theme.Smooth(g);
+        PaintHeader(g, new Rectangle(Side, 26, 38, 38));
+        PaintRainbow(g, new Rectangle(Side, 80, ContentWidth, 2));
+
+        string title = Language.Pick("Прежде чем начать", "Before you start");
+        Theme.DrawText(g, title, Theme.StrongFont(17), Theme.Text, new RectangleF(Side, 94, ContentWidth, 28), StringAlignment.Near);
+        PaintTerms(g, 130);
+    }
+
+    static void PaintTerms(Graphics g, float top)
+    {
+        const int indent = 16;
+        int width = ContentWidth - 18;
+        Font font = Theme.TextFont(15);
+        using (var brush = new SolidBrush(Theme.Gray(228)))
+        {
+            foreach (string term in Terms)
+            {
+                float height = g.MeasureString(term, font, width).Height;
+                g.FillEllipse(brush, Side + 2, top + 8, 5, 5);
+                g.DrawString(term, font, brush, new RectangleF(Side + indent, top, width, height + 2));
+                top += height + 9;
+            }
+        }
+    }
+}

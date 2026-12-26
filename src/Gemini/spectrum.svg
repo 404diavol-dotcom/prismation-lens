@@ -1,0 +1,28 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 82' preserveAspectRatio='none'>
+  <defs>
+    <filter id='b' x='-.1' y='-.3' width='1.2' height='1.6'><feGaussianBlur stdDeviation='2.6'/></filter>
+    <linearGradient id='f'>
+      <stop offset='0' stop-color='#fff' stop-opacity='.95'/>
+      <stop offset='.3' stop-color='#fff' stop-opacity='.7'/>
+      <stop offset='.72' stop-color='#fff' stop-opacity='.36'/>
+      <stop offset='1' stop-color='#fff' stop-opacity='0'/>
+    </linearGradient>
+    <mask id='m'><rect width='300' height='82' fill='url(#f)'/></mask>
+    <linearGradient id='c'>
+      <stop offset='0' stop-color='#fff' stop-opacity='.9'/>
+      <stop offset='.22' stop-color='#fff' stop-opacity='0'/>
+    </linearGradient>
+  </defs>
+  <g mask='url(#m)'>
+    <g filter='url(#b)'>
+      <path d='M0 40.4L300 6 L300 18.4 L0 41.6Z' fill='#c9463f'/>
+      <path d='M0 40.4L300 17.2 L300 29.6 L0 41.6Z' fill='#d98440'/>
+      <path d='M0 40.4L300 28.4 L300 40.8 L0 41.6Z' fill='#d8c45c'/>
+      <path d='M0 40.4L300 39.6 L300 52 L0 41.6Z' fill='#60b070'/>
+      <path d='M0 40.4L300 50.8 L300 63.2 L0 41.6Z' fill='#48a4b8'/>
+      <path d='M0 40.4L300 62 L300 74.4 L0 41.6Z' fill='#4a70c8'/>
+      <path d='M0 40.4L300 73.2 L300 85.6 L0 41.6Z' fill='#7b56ba'/>
+    </g>
+  </g>
+  <path d='M0 39.6L70 36L70 47L0 42.4Z' fill='url(#c)' filter='url(#b)'/>
+</svg>

@@ -1,0 +1,271 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+
+// The icon near the clock. An invisible window receives the hotkeys and starts translations.
+class TrayApp : Form
+{
+    readonly NotifyIcon tray;
+    readonly ContextMenuStrip menu = new ContextMenuStrip();
+    readonly ActiveWindow active = new ActiveWindow();
+    readonly HotkeyWatcher hotkeys;
+    readonly GeminiKeeper gemini;
+    readonly Timer hotkeyTimer = new Timer { Interval = 250 };
+    readonly Timer geminiTimer = new Timer { Interval = 3000 };
+    readonly Timer sessionTimer = new Timer { Interval = 100 };
+
+    Settings settings;
+    SettingsForm settingsForm;
+    TranslationSession session;
+    bool isLeaving;
+
+    public TrayApp()
+    {
+        Text = "PrismationHost";
+        ShowInTaskbar = false;
+        CreateHandle();
+        hotkeys = new HotkeyWatcher(Handle, active);
+        gemini = new GeminiKeeper(this, active);
+        menu.Renderer = new DarkMenu();
+        menu.Font = Theme.TextFont(14);
+        menu.ShowImageMargin = false;
+        DarkMenu.RoundCorners(menu);
+        tray = new NotifyIcon
+        {
+            Icon = AppInfo.LoadIcon(SystemInformation.SmallIconSize),
+            Text = AppInfo.Name,
+            Visible = true,
+            ContextMenuStrip = menu
+        };
+        tray.MouseClick += (sender, e) => OnTrayClick(e.Button);
+
+        ApplySettings(!Settings.IsFirstStart);
+        hotkeyTimer.Tick += (sender, e) => UpdateHotkeys();
+        hotkeyTimer.Start();
+        geminiTimer.Tick += (sender, e) => gemini.CheckIdle();
+        geminiTimer.Start();
+        sessionTimer.Tick += (sender, e) => FinishIfWindowIsLost();
+        if (Settings.IsFirstStart)
+        {
+            BeginInvoke((Action)ShowSettings);
+        }
+    }
+
+    protected override void SetVisibleCore(bool value)
+    {
+        base.SetVisibleCore(false);
+    }
+
+    // ----- menu -----
+
+    // Called when the language changes and when a translation starts or ends.
+    void FillMenu()
+    {
+        menu.Items.Clear();
+        if (session != null)
+        {
+            AddMenuItem(Language.Pick("Закрыть перевод и вернуться в игру", "Close and return to the game"), () => ReturnToGame());
+        }
+        AddMenuItem(Language.Pick("Настройки", "Settings"), ShowSettings);
+        AddMenuItem(Language.Pick("Открыть чат Gemini", "Open Gemini chat"), OpenChat);
+        menu.Items.Add(new ToolStripSeparator());
+        AddMenuItem(Language.Pick("Выход", "Exit"), Exit);
+    }
+
+    void AddMenuItem(string text, Action onClick)
+    {
+        var item = new ToolStripMenuItem(text) { Padding = new Padding(4, 5, 4, 5) };
+        // After the menu has closed: the action may fill it again.
+        item.Click += (sender, e) => BeginInvoke(onClick);
+        menu.Items.Add(item);
+    }
+
+    void OnTrayClick(MouseButtons button)
+    {
+        if (button == MouseButtons.Left && session == null)
+        {
+            ShowSettings();
+        }
+    }
+
+    void Exit()
+    {
+        Finish();
+        gemini.Close();
+        Application.Exit();
+    }
+
+    void ShowTip(string text)
+    {
+        tray.ShowBalloonTip(4000, AppInfo.Name, text, ToolTipIcon.Info);
+    }
+
+    // ----- settings -----
+
+    void ShowSettings()
+    {
+        if (settingsForm != null)
+        {
+            settingsForm.Activate();
+            return;
+        }
+
+        Finish();
+        hotkeys.ReleaseAll();
+        settings = Settings.Load();
+        settingsForm = new SettingsForm(settings) { OpenChat = OpenChat };
+        settingsForm.FormClosed += (sender, e) =>
+        {
+            bool isSaved = settingsForm.IsSaved;
+            settingsForm.Dispose();
+            settingsForm = null;
+            ApplySettings(isSaved);
+        };
+        settingsForm.Show();
+        WindowTools.Activate(settingsForm.Handle);
+    }
+
+    void ApplySettings(bool showTip)
+    {
+        settings = Settings.Load();
+        active.WindowedGames = settings.WindowedGames;
+        FillMenu();
+        gemini.Apply(settings);
+        string busy = hotkeys.Apply(settings);
+        if (busy != null)
+        {
+            ShowTip(Language.Pick(
+                "Клавиша " + busy + " занята другой программой. Выберите другую в настройках.",
+                busy + " is used by another program. Choose another key in settings."));
+        }
+        else if (showTip)
+        {
+            ShowTip(HowToStart());
+        }
+    }
+
+    string HowToStart()
+    {
+        string main = settings.Hotkey;
+        string anywhere = settings.HotkeyAnywhere;
+        bool hasAnywhere = hotkeys.AnywhereKey != Keys.None;
+        return Language.Pick(
+            "Нажмите " + main + " в игре, чтобы перевести слово" + (hasAnywhere ? ", или " + anywhere + " в любой программе" : ""),
+            "Press " + main + " in a game to translate a word" + (hasAnywhere ? ", or " + anywhere + " in any program" : ""));
+    }
+
+    // The user signs in to Google once, outside games.
+    void OpenChat()
+    {
+        if (session == null && !gemini.OpenForSignIn())
+        {
+            ShowTip(Language.Pick(
+                "Нужен браузер Firefox: установите его с сайта mozilla.org.",
+                "Firefox is required: install it from mozilla.org."));
+        }
+    }
+
+    // ----- translation -----
+
+    protected override void WndProc(ref Message message)
+    {
+        if (message.Msg == Win32.HotkeyMessage)
+        {
+            OnHotkey((int)message.WParam);
+            return;
+        }
+        base.WndProc(ref message);
+    }
+
+    void OnHotkey(int id)
+    {
+        if (session != null)
+        {
+            ReturnToGame();
+        }
+        else if (id != HotkeyWatcher.EscapeId && settingsForm == null)
+        {
+            Start(id != HotkeyWatcher.AnywhereId);
+        }
+    }
+
+    void UpdateHotkeys()
+    {
+        if (settingsForm == null)
+        {
+            hotkeys.Update(session);
+        }
+    }
+
+    void Start(bool withPause)
+    {
+        GameReturner.Cancel();
+        session = new TranslationSession(this, settings, gemini, active, withPause);
+        session.CloseRequested = () => ReturnToGame();
+        session.OpenChatRequested = () => ReturnToGame(OpenChat);
+        hotkeys.SetEscape(true);
+        FillMenu();
+        session.Start();
+        sessionTimer.Start();
+    }
+
+    // Waits until nothing is pressed, so the game does not see the click that closed the card.
+    void ReturnToGame(Action then = null)
+    {
+        if (isLeaving)
+        {
+            return;
+        }
+        isLeaving = true;
+        TranslationSession leaving = session;
+        GameReturner.WhenKeysAreReleased(new[] { hotkeys.MainKey, hotkeys.AnywhereKey }, () =>
+        {
+            isLeaving = false;
+            if (session != leaving)
+            {
+                return;
+            }
+            Finish();
+            if (then != null)
+            {
+                then();
+            }
+        });
+    }
+
+    void FinishIfWindowIsLost()
+    {
+        if (session != null && session.HasLostWindow)
+        {
+            Finish();
+        }
+    }
+
+    void Finish()
+    {
+        if (session == null)
+        {
+            GameFreezer.Resume();
+            return;
+        }
+        TranslationSession finished = session;
+        session = null;
+        sessionTimer.Stop();
+        hotkeys.SetEscape(false);
+        FillMenu();
+        finished.Finish();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            tray.Visible = false;
+            tray.Dispose();
+            hotkeyTimer.Dispose();
+            geminiTimer.Dispose();
+            sessionTimer.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+}

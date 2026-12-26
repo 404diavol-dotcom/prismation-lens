@@ -1,0 +1,31 @@
+/*
+  No answer has been given since the card was opened, so the last one on the page is old.
+  It is invisible but stays on the page: the program tells new answers from old by their numbers.
+*/
+.conversation-container:last-of-type {
+  position: fixed !important;
+  left: 0 !important;
+  top: 0 !important;
+  width: 200px !important;
+  height: 1px !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  animation: none !important;
+  pointer-events: none !important;
+}
+
+chat-window #chat-history::before {
+  content: '{{press-enter}}';
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  color: #a5a5a5;
+  font: 14px/1.5 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+}
+
+chat-window:has(.ql-editor.ql-blank) #chat-history::before {
+  content: none;
+}

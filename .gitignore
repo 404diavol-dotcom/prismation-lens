@@ -1,0 +1,9 @@
+# вход в аккаунт Google и личные данные: никогда не публиковать
+firefox-profile/
+settings.txt
+window.txt
+log.txt
+browser.pid
+frozen.txt
+*.exe
+settings.txt.new

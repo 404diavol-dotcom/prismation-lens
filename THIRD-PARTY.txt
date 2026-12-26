@@ -1,0 +1,31 @@
+﻿Prismation Lens: сторонние материалы и товарные знаки / third-party notices
+
+1. liquidglass
+Идея преломления в стекле (src/Look/Glass.cs) взята из проекта
+ybouane/liquidglass, https://github.com/ybouane/liquidglass, лицензия MIT.
+Код класса Glass переписан заново. В самом проекте нет файла лицензии и строки
+Copyright, только пометка «MIT» в README и package.json, поэтому автор указан
+по имени его репозитория.
+
+MIT License
+Copyright (c) 2026 ybouane
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+2. Товарные знаки / Trademarks
+Prismation Lens — независимый проект. Он не связан с Google, Mozilla, Microsoft
+и издателями игр, не одобрен и не спонсируется ими. Google и Gemini — товарные
+знаки Google LLC, Firefox — товарный знак Mozilla Foundation, Windows — товарный
+знак Microsoft. Названия использованы только для описания совместимости.
+
+Prismation Lens is an independent project. It is not affiliated with, endorsed or
+sponsored by Google, Mozilla, Microsoft or any game publisher. Product names are
+used only to describe compatibility and belong to their owners.
+
+Иконка создана с помощью Google Gemini. / The icon was generated with Google Gemini.
+
+Скриншоты в папке images показывают программу поверх игр Bloodborne и Yakuza 0. Права на игры принадлежат их правообладателям, лицензия программы на эти кадры не распространяется. / The screenshots in images show the program over the games Bloodborne and Yakuza 0. The games belong to their respective owners; the program's license does not cover these images.
