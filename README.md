@@ -2,6 +2,10 @@
 
 **Русский** · [English](#english)
 
+**Бесплатный экранный переводчик для игр на Windows: учите английский, не выходя из игры.**
+
+*Free screen translator for PC games: learn English while you play. [Read in English](#english)*
+
 Застряли на незнакомом слове посреди игры? Нажмите клавишу, и игра замрёт. Щёлкните по слову, и рядом появится перевод, который подходит именно к этой сцене. Нажмите ещё раз и играйте дальше с того же места.
 
 > **Программа бесплатная и всегда такой останется.** Она для того и сделана, чтобы люди по всему миру могли учить английский, ничего за это не платя.
@@ -121,6 +125,8 @@ gh attestation verify Prismation.exe --repo 404diavol-dotcom/prismation-lens
 ---
 
 ## English
+
+**A free screen translator for PC games on Windows that helps you learn English while you play.**
 
 Stuck on a word in the middle of a game? Press a key and the game freezes. Click the word, and an explanation that fits this very scene appears next to it. Press the key again and keep playing from the same moment.
 
