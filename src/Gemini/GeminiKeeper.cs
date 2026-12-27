@@ -1,162 +1,80 @@
 using System;
-using System.Diagnostics;
 using System.Drawing;
-using System.Threading;
 using System.Windows.Forms;
 
-// Decides when the Gemini window is opened, hidden and closed.
+// Decides when the Gemini chat is loaded, put to sleep and closed.
 class GeminiKeeper
 {
-    readonly Control owner;
     readonly ActiveWindow active;
     Settings settings;
+    SignInWindow signIn;
     DateTime lastUsedAt = DateTime.Now;
     DateTime nextLoadAt = DateTime.Now.AddSeconds(4);
-    IntPtr lastGame;
+    bool isTranslating;
 
-    public GeminiKeeper(Control owner, ActiveWindow active)
+    public GeminiKeeper(ActiveWindow active)
     {
-        this.owner = owner;
         this.active = active;
     }
 
-    public GeminiTab Tab { get; private set; }
+    ChatWindow Chat { get; set; }
 
-    // The frozen frame on the screen, or null.
-    public Overlay Overlay { get; private set; }
-
-    public bool IsAlive { get { return Tab != null && Tab.IsAlive; } }
-
-    bool IsWaiting { get { return Tab != null && Tab.IsOpened && Tab.IsHidden; } }
+    bool IsAlive { get { return Chat != null && !Chat.IsDisposed; } }
 
     public void Apply(Settings fresh)
     {
         settings = fresh;
-        if (Tab != null && !Tab.IsForSignIn && Overlay == null && !Tab.Fits(settings))
+        if (IsAlive && !isTranslating && !Chat.Fits(settings))
         {
             Close();
         }
     }
 
-    // ----- opening -----
+    // ----- translation -----
 
-    // Returns null if there is no Firefox.
-    public GeminiTab Open()
+    // Returns null if there is no WebView2 in this Windows.
+    public ChatWindow StartTranslation(Rectangle screen)
     {
-        string program = Firefox.Find(settings.Firefox);
-        if (program == null)
+        isTranslating = true;
+        Rectangle place = WaitingPlace(screen);
+        if (!IsAlive && !Load(place))
         {
             return null;
         }
-
-        GeminiTab tab = Tab = NewTab(false);
-        IntPtr activeBefore = Win32.GetForegroundWindow();
-        Rectangle screen = (Overlay != null ? Screen.FromHandle(Overlay.Handle) : Screen.PrimaryScreen).Bounds;
-        Threads.Start(() =>
-        {
-            var time = Stopwatch.StartNew();
-            tab.Window = Firefox.OpenForCard(program, InEnglish(tab.Url), WaitingPlace(screen), tab.TextSize);
-            OnWindowThread(() => FinishOpening(tab, activeBefore));
-            if (tab.Window != IntPtr.Zero)
-            {
-                WaitUntilReady(tab);
-            }
-            Log.Write("page ready=" + tab.IsReady + " total ms=" + time.ElapsedMilliseconds);
-            OnWindowThread(() => HideIfNotNeeded(tab));
-        }, e => tab.IsOpened = true);
-        return tab;
+        Chat.WakeBehindFrame(place);
+        Chat.StartCard();
+        return Chat;
     }
 
-    GeminiTab NewTab(bool isForSignIn)
+    // The page is not closed but put to sleep, so the next translation starts at once.
+    public void FinishTranslation()
     {
-        return new GeminiTab
+        isTranslating = false;
+        lastUsedAt = DateTime.Now;
+        if (!IsAlive)
         {
-            IsForSignIn = isForSignIn,
-            Url = settings.ChatUrl,
-            TextSize = settings.TextSize,
-            IsEnglish = Language.IsEnglish
-        };
-    }
+            return;
+        }
 
-    // A new Firefox window takes the keyboard, so give it back first.
-    void FinishOpening(GeminiTab tab, IntPtr activeBefore)
-    {
-        bool isCurrent = tab == Tab;
-        if (tab.Window != IntPtr.Zero && isCurrent && Overlay != null)
+        Chat.Reported = null;
+        if (settings.Loading == BrowserLoading.EveryTime || Chat.IsTired)
         {
-            Overlay.AttachPage(tab.Window);
-            WindowTools.Activate(Overlay.Handle);
+            Close();
         }
-        tab.IsOpened = true;
-
-        if (tab.Window == IntPtr.Zero)
+        else
         {
-            if (isCurrent && Overlay == null)
-            {
-                Tab = null;
-            }
-        }
-        else if (!isCurrent)
-        {
-            WindowTools.Close(tab.Window);
-        }
-        else if (Overlay == null && WindowTools.IsActive(tab.Window))
-        {
-            bool canReturn = Win32.IsWindow(activeBefore);
-            WindowTools.Activate(canReturn ? activeBefore : lastGame);
+            Chat.Sleep();
         }
     }
 
-    void WaitUntilReady(GeminiTab tab)
+    bool Load(Rectangle place)
     {
-        var page = new GeminiPage(tab.Window, () => tab == Tab && !tab.IsHidden);
-        if (page.WaitForInput() != null)
-        {
-            page.WaitUntilReady();
-            tab.IsReady |= page.IsAlive;
-        }
-    }
-
-    void HideIfNotNeeded(GeminiTab tab)
-    {
-        if (tab == Tab && Overlay == null && !tab.IsHidden && Win32.IsWindow(tab.Window))
-        {
-            Hide();
-        }
-    }
-
-    // Returns false if there is no Firefox.
-    public bool OpenForSignIn()
-    {
-        string program = Firefox.Find(settings.Firefox);
-        if (program == null)
+        if (!BrowserWindow.IsInstalled)
         {
             return false;
         }
-
-        Close();
-        GeminiTab tab = Tab = NewTab(true);
-        Rectangle screen = Screen.PrimaryScreen.WorkingArea;
-        Rectangle place = Rectangle.Inflate(screen, -screen.Width / 8, -screen.Height / 20);
-        Threads.Start(() =>
-        {
-            tab.Window = Firefox.OpenForSignIn(program, tab.Url, place);
-            tab.IsOpened = true;
-            OnWindowThread(() =>
-            {
-                if (tab != Tab && tab.Window != IntPtr.Zero)
-                {
-                    WindowTools.Close(tab.Window);
-                }
-            });
-        }, e => tab.IsOpened = true);
+        Chat = new ChatWindow(settings, place);
         return true;
-    }
-
-    // Button names are recognised in English, so the page is asked for in English.
-    static string InEnglish(string url)
-    {
-        return url.Contains("hl=") ? url : url + (url.Contains("?") ? "&" : "?") + "hl=en";
     }
 
     // Until a word is chosen, the window waits behind the frame in the corner.
@@ -165,77 +83,34 @@ class GeminiKeeper
         return new Rectangle(screen.Right - 460, screen.Bottom - 400, 432, 366);
     }
 
-    // ----- translation -----
-
-    public void StartTranslation(Overlay overlay, IntPtr game, Rectangle screen)
-    {
-        Overlay = overlay;
-        lastGame = game;
-        if (Tab != null && Tab.IsForSignIn)
-        {
-            Close();
-        }
-        if (!IsAlive)
-        {
-            Open();
-            return;
-        }
-
-        Tab.IsHidden = false;
-        if (Tab.IsOpened)
-        {
-            overlay.AttachPage(Tab.Window);
-            Firefox.WakeBehindFrame(Tab.Window, WaitingPlace(screen));
-        }
-    }
-
-    // The window is not closed but hidden, so the next translation starts at once.
-    public void FinishTranslation()
-    {
-        Overlay = null;
-        lastUsedAt = DateTime.Now;
-        if (Tab == null || !Tab.IsOpened)
-        {
-            return;
-        }
-
-        if (!Win32.IsWindow(Tab.Window))
-        {
-            Tab = null;
-            nextLoadAt = DateTime.Now.AddSeconds(5);
-        }
-        else if (settings.Loading != BrowserLoading.EveryTime && !Tab.IsTired)
-        {
-            Hide();
-        }
-        else
-        {
-            Close();
-        }
-    }
-
-    public void Forget(GeminiTab tab)
-    {
-        if (tab == Tab)
-        {
-            Tab = null;
-        }
-    }
-
-    void Hide()
-    {
-        Tab.IsHidden = true;
-        Firefox.Hide(Tab.Window);
-        Log.Write("page parked");
-    }
-
     public void Close()
     {
-        if (Tab != null && Tab.Window != IntPtr.Zero)
+        if (IsAlive)
         {
-            WindowTools.Close(Tab.Window);
+            Chat.Close();
         }
-        Tab = null;
+        Chat = null;
+    }
+
+    // ----- signing in -----
+
+    // Returns false if there is no WebView2 in this Windows.
+    public bool OpenForSignIn()
+    {
+        if (!BrowserWindow.IsInstalled)
+        {
+            return false;
+        }
+
+        // The chat has to be loaded again after signing in.
+        Close();
+        if (signIn == null || signIn.IsDisposed)
+        {
+            signIn = new SignInWindow(settings.ChatUrl);
+            signIn.Show();
+        }
+        WindowTools.Activate(signIn.Handle);
+        return true;
     }
 
     // ----- between translations -----
@@ -243,18 +118,24 @@ class GeminiKeeper
     // Called every few seconds.
     public void CheckIdle()
     {
-        if (Overlay != null)
+        if (isTranslating)
         {
             return;
         }
+
         if (settings.Loading == BrowserLoading.InAdvance)
         {
             LoadInAdvance();
         }
-        else if (IsWaiting && IsUnusedForLong())
+        else if (IsAlive && IsUnusedForLong())
         {
             Log.Write("browser closed: idle");
             Close();
+        }
+
+        if (IsAlive && Chat.IsLoaded && !Chat.IsAsleep)
+        {
+            Chat.Sleep();
         }
     }
 
@@ -264,24 +145,13 @@ class GeminiKeeper
         return minutes > 0 && (DateTime.Now - lastUsedAt).TotalMinutes >= minutes;
     }
 
-    // A new window takes the keyboard for a moment: never during a game or while the user is typing.
+    // Loading takes the processor for a moment: never during a game.
     void LoadInAdvance()
     {
-        if (IsWaiting && !Win32.IsWindow(Tab.Window))
-        {
-            Tab = null;
-            nextLoadAt = DateTime.Now.AddSeconds(8);
-            Log.Write("page was closed by something else");
-        }
-        if (!IsAlive && DateTime.Now >= nextLoadAt && !active.IsGame && Keyboard.IdleSeconds >= 2)
+        if (!IsAlive && DateTime.Now >= nextLoadAt && !active.IsGame)
         {
             nextLoadAt = DateTime.Now.AddSeconds(60);
-            Open();
+            Load(WaitingPlace(Screen.PrimaryScreen.Bounds));
         }
-    }
-
-    void OnWindowThread(Action action)
-    {
-        owner.BeginInvoke(action);
     }
 }

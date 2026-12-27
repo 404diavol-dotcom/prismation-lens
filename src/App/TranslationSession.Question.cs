@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
 using System.Linq;
 
 // Questions to Gemini and their answers.
@@ -9,12 +11,18 @@ partial class TranslationSession
 {
     readonly AnswerLinks answerLinks = new AnswerLinks();
 
-    // Questions asked since the key was pressed. The card shows only their answers.
-    int questionCount;
+    // The last question. Reports about the previous ones no longer matter.
+    int question;
+    List<Phrase> phrases;
+    AnswerHeight answerHeight;
+    bool isAnswerShown, isAnswerWritten;
+    Stopwatch sinceAsked;
+
+    static string OpenChatLabel { get { return Language.Pick("Открыть чат Gemini", "Open Gemini chat"); } }
 
     void Ask(List<Word> words, Rectangle area)
     {
-        var phrases = Phrase.Split(words, overlay.Words);
+        phrases = Phrase.Split(words, overlay.Words);
         var texts = phrases.Select(x => x.Text).ToList();
         string title = texts.Count > 0 ? string.Join("  ·  ", texts) : Language.Pick("Слово в рамке", "Word in the frame");
         if (phrases.Count == 0)
@@ -22,27 +30,50 @@ partial class TranslationSession
             phrases.Add(new Phrase(area));
         }
         overlay.OpenCard(title, area, phrases.Count);
-        CardWindow.VisibleAnswers = 0;
-
-        GeminiTab tab = gemini.IsAlive ? gemini.Tab : gemini.Open();
-        if (tab == null)
+        if (chat == null)
         {
             ShowFailure(
-                Language.Pick("Браузер не найден", "Browser not found"),
+                Language.Pick("Нет WebView2", "WebView2 is missing"),
                 Language.Pick(
-                    "Установите Firefox или укажите путь в строке browser файла settings.txt.",
-                    "Install Firefox or set its path in the browser line of settings.txt."));
+                    "Установите WebView2 Runtime с сайта Microsoft: это часть Windows, на которой работает карточка.",
+                    "Install WebView2 Runtime from the Microsoft site: the card needs this part of Windows."));
             return;
         }
 
-        tab.Questions++;
-        Log.Write("ask words=" + words.Count + " preloaded=" + tab.IsReady);
-        string text = Prompt.Build(gameName, IsGame, texts, tab.HasOwnChat);
-        Bitmap image = FrameWithMarks(phrases);
-        Prepare(tab, phrases, image, text);
+        question = chat.NextQuestion();
+        answerHeight = new AnswerHeight();
+        isAnswerShown = isAnswerWritten = false;
+        sinceAsked = Stopwatch.StartNew();
+        Log.Write("ask words=" + words.Count + " loaded=" + chat.IsLoaded);
+
+        // The page gets its future size now, so it can measure the question.
+        overlay.PreparePage();
+        SendWithPicture(question, Prompt.Build(gameName, IsGame, texts, chat.HasOwnChat), FrameWithMarks());
     }
 
-    Bitmap FrameWithMarks(List<Phrase> phrases)
+    // Packing the picture takes a while and must not stop the animation of the card.
+    void SendWithPicture(int number, string text, Bitmap picture)
+    {
+        Threads.Start(() =>
+        {
+            string png;
+            using (picture)
+            using (var stream = new MemoryStream())
+            {
+                picture.Save(stream, ImageFormat.Png);
+                png = Convert.ToBase64String(stream.GetBuffer(), 0, (int)stream.Length);
+            }
+            OnWindowThread(() =>
+            {
+                if (number == question && !chat.IsDisposed)
+                {
+                    chat.Ask(number, text, png);
+                }
+            });
+        }, e => OnWindowThread(() => ShowFailure(Language.Pick("Что-то пошло не так", "Something went wrong"), e.Message)));
+    }
+
+    Bitmap FrameWithMarks()
     {
         var picture = new Bitmap(overlay.Frame);
         using (var g = Graphics.FromImage(picture))
@@ -56,55 +87,76 @@ partial class TranslationSession
         return picture;
     }
 
-    void Prepare(GeminiTab tab, List<Phrase> phrases, Bitmap image, string text)
-    {
-        var time = Stopwatch.StartNew();
-        Rectangle place = overlay.PageArea;
-        var preparer = new QuestionPreparer(tab, () => !isOver);
-        Threads.Start(() =>
-        {
-            using (image)
-            {
-                QuestionResult result = preparer.Run(image, text, place);
-                Log.Write("pasted=" + result + " total ms=" + time.ElapsedMilliseconds);
-                OnWindowThread(() => FinishPreparing(tab, phrases, preparer, result));
-            }
-        }, e => OnWindowThread(() => ShowFailure(Language.Pick("Что-то пошло не так", "Something went wrong"), e.Message)));
-    }
+    // ----- what the page tells -----
 
-    void FinishPreparing(GeminiTab tab, List<Phrase> phrases, QuestionPreparer preparer, QuestionResult result)
+    void OnReport(PageReport report)
     {
-        // An unsent question has no answer, so a new one takes its place in the count.
-        if (preparer.IsInserted && (questionCount == 0 || !preparer.ReplacedUnsent))
+        if (isOver || question == 0 || report.Question != question)
         {
-            questionCount++;
+            return;
         }
 
-        switch (result)
+        switch (report.Type)
         {
-            case QuestionResult.Ready:
-                ShowQuestion(tab, phrases, preparer);
+            case "ready":
+                Log.Write("question ready image=" + report.HasImage + " ms=" + sinceAsked.ElapsedMilliseconds);
+                ShowQuestion(report);
                 break;
 
-            case QuestionResult.FirefoxNotOpened:
-                gemini.Forget(tab);
+            case "question":
+                overlay.ShowQuestion(report.Height);
+                break;
+
+            case "sent":
+                sinceAsked.Restart();
+                Log.Write("sent");
+                break;
+
+            case "answer":
+                ShowAnswer(report);
+                break;
+
+            case "silent":
                 ShowFailure(
-                    Language.Pick("Gemini не открылся", "Gemini did not open"),
-                    Language.Pick("Закройте карточку и попробуйте ещё раз.", "Close the card and try again."));
+                    Language.Pick("Gemini не ответил", "Gemini did not answer"),
+                    Language.Pick("Проверьте интернет и кликните по слову ещё раз.", "Check the internet and click the word again."));
                 break;
 
-            case QuestionResult.NoInput:
-                ShowFailure(
-                    Language.Pick("Не вижу поле вопроса Gemini", "Cannot find the Gemini question box"),
-                    Language.Pick(
-                        "Скорее всего, нужно войти в аккаунт Google или проверить интернет.",
-                        "You probably need to sign in to Google or check the internet."),
-                    OpenChatLabel);
+            case "failed":
+                ShowWhyNotReady(report.Reason);
                 break;
+        }
+    }
 
-            case QuestionResult.SignedOut:
-                // Check again next time.
-                tab.Questions = 0;
+    void ShowQuestion(PageReport report)
+    {
+        overlay.Warning = report.HasImage ? null : Language.Pick(
+            "Скриншот не прикрепился, Gemini увидит только текст",
+            "The screenshot was not attached, Gemini will only see the text");
+        overlay.ShowPage(report.Height);
+    }
+
+    void ShowAnswer(PageReport report)
+    {
+        if (!isAnswerShown)
+        {
+            isAnswerShown = true;
+            Log.Write("answer shown ms=" + sinceAsked.ElapsedMilliseconds);
+        }
+        if (report.IsWritten && !isAnswerWritten)
+        {
+            isAnswerWritten = true;
+            Log.Write("answer written ms=" + sinceAsked.ElapsedMilliseconds);
+        }
+        overlay.ShowAnswer(answerHeight.Choose(report.Height, report.IsWritten, overlay.PageArea.Height));
+        overlay.SetLinks(answerLinks.Match(report.Titles, phrases));
+    }
+
+    void ShowWhyNotReady(string reason)
+    {
+        switch (reason)
+        {
+            case "signed-out":
                 ShowFailure(
                     Language.Pick("Нужно войти в Gemini", "Sign in to Gemini first"),
                     Language.Pick(
@@ -113,65 +165,21 @@ partial class TranslationSession
                     OpenChatLabel);
                 break;
 
-            case QuestionResult.TextNotPasted:
+            case "no-text":
                 ShowFailure(
                     Language.Pick("Не получилось вставить вопрос", "Could not insert the question"),
                     Language.Pick("Кликните по слову ещё раз.", "Click the word again."));
                 break;
+
+            default:
+                ShowFailure(
+                    Language.Pick("Не вижу поле вопроса Gemini", "Cannot find the Gemini question box"),
+                    Language.Pick(
+                        "Скорее всего, нужно войти в аккаунт Google или проверить интернет.",
+                        "You probably need to sign in to Google or check the internet."),
+                    OpenChatLabel);
+                break;
         }
-    }
-
-    static string OpenChatLabel { get { return Language.Pick("Открыть чат Gemini", "Open Gemini chat"); } }
-
-    void ShowQuestion(GeminiTab tab, List<Phrase> phrases, QuestionPreparer preparer)
-    {
-        overlay.Warning = preparer.HasImage ? null : Language.Pick(
-            "Скриншот не прикрепился, Gemini увидит только текст",
-            "The screenshot was not attached, Gemini will only see the text");
-        overlay.AttachPage(tab.Window);
-        overlay.ShowPage(preparer.Height);
-
-        int question = tab.Questions;
-        Func<bool> isCurrent = () => !isOver && gemini.Tab == tab && tab.Questions == question;
-        if (preparer.HasImage)
-        {
-            Threads.Start(() => new EarlyEnter(new GeminiPage(tab.Window, isCurrent)).Run());
-        }
-        Threads.Start(() => CreateWatcher(tab, phrases, preparer.HasImage, isCurrent).Run());
-    }
-
-    AnswerWatcher CreateWatcher(GeminiTab tab, List<Phrase> phrases, bool hasImage, Func<bool> isCurrent)
-    {
-        Action<Action> ifCurrent = action => OnWindowThread(() =>
-        {
-            if (isCurrent())
-            {
-                action();
-            }
-        });
-        var page = new GeminiPage(tab.Window, isCurrent);
-        return new AnswerWatcher(page, hasImage, CardStyles.TitleLineHeight(tab.TextSize))
-        {
-            QuestionNeedsHeight = height => ifCurrent(() => overlay.ShowQuestion(height)),
-            AnswerStarted = () => ifCurrent(ShowNewAnswer),
-            AnswerNeedsHeight = height => ifCurrent(() => overlay.ShowAnswer(height)),
-            TitlesMoved = titles => ifCurrent(() => overlay.SetLinks(answerLinks.Match(titles, phrases))),
-            NoAnswer = () => ifCurrent(ShowNoAnswer)
-        };
-    }
-
-    void ShowNewAnswer()
-    {
-        CardWindow.VisibleAnswers = Math.Min(CardStyles.MostAnswers, questionCount);
-        overlay.ShowNewAnswer();
-    }
-
-    void ShowNoAnswer()
-    {
-        questionCount = Math.Max(0, questionCount - 1);
-        ShowFailure(
-            Language.Pick("Gemini не ответил", "Gemini did not answer"),
-            Language.Pick("Проверьте интернет и кликните по слову ещё раз.", "Check the internet and click the word again."));
     }
 
     void ShowFailure(string what, string details, string button = null)

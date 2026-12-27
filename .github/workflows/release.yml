@@ -38,6 +38,7 @@ jobs:
           $name = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { 'test' }
           $dir = 'out/Prismation'
           New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item lib/* $dir
           Copy-Item Prismation.exe, Prismation.ico, autostart.ps1, rules.txt, rules.en.txt, settings.example.txt, README.md, CHANGELOG.md, THIRD-PARTY.txt, LICENSE $dir
           Copy-Item images $dir -Recurse
           $zip = "Prismation-Lens-$name.zip"

@@ -450,8 +450,8 @@ class SettingsForm : CardForm
                     "No memory used until the first translation, then fast.");
             default:
                 return Language.Pick(
-                    "Быстро с первого раза, но занимает около 1 ГБ памяти.",
-                    "Fast from the start, but takes about 1 GB of memory.");
+                    "Быстро с первого раза, но чат загружается ещё до перевода.",
+                    "Fast from the start, but the chat loads before you need it.");
         }
     }
 

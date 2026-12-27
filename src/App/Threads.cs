@@ -3,7 +3,6 @@ using System.Threading;
 
 static class Threads
 {
-    // The clipboard and UI Automation need a thread of this kind.
     public static void Start(Action work, Action<Exception> onError = null)
     {
         var thread = new Thread(() =>
@@ -21,7 +20,6 @@ static class Threads
                 }
             }
         });
-        thread.SetApartmentState(ApartmentState.STA);
         thread.IsBackground = true;
         thread.Start();
     }

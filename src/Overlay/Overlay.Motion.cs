@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Windows.Forms;
 
-// The Gemini window belongs to another program and always comes a frame late. So while the card moves,
+// The browser draws in its own process and always comes a frame late. So while the card moves,
 // the page hides behind the frame, and the card shows its picture: glass and text move as one.
 // The page rebuilds itself once, unseen, and then its fresh picture softly replaces the old one.
 partial class Overlay
@@ -71,23 +71,9 @@ partial class Overlay
         Invalidate(card);
     }
 
-    // Firefox sometimes comes to the front by itself when its size changes.
-    void KeepPageHidden()
-    {
-        if (page.IsAbove(Handle))
-        {
-            WindowTools.ChangeOrder(page.Handle, Handle);
-            Log.Write("page raised itself, hidden again");
-        }
-    }
-
     void RefreshPageAfter(int ms)
     {
         MovePage();
-        if (IsPageHidden)
-        {
-            KeepPageHidden();
-        }
         freshPictureAt = clock.ElapsedMilliseconds + ms;
         StartFrames();
     }
@@ -116,17 +102,15 @@ partial class Overlay
     // The answer holds on to the top of the card, the question field to the bottom.
     void PaintPagePicture(Graphics g, Bitmap picture, float opacity)
     {
-        int edge = CardWindow.HiddenEdge;
         Rectangle area = PageAreaIn(card);
-        area.Width = Math.Min(area.Width, picture.Width - 2 * edge);
+        area.Width = Math.Min(area.Width, picture.Width);
         if (area.Width < 1 || area.Height < 1)
         {
             return;
         }
 
-        int pictureHeight = picture.Height - edge;
-        int field = Math.Min(fieldHeight, Math.Min(area.Height, pictureHeight));
-        int answer = Math.Min(area.Height, pictureHeight) - field;
+        int field = Math.Min(fieldHeight, Math.Min(area.Height, picture.Height));
+        int answer = Math.Min(area.Height, picture.Height) - field;
         var before = g.Save();
         g.SetClip(area, CombineMode.Intersect);
         using (var look = new ImageAttributes())
@@ -138,10 +122,10 @@ partial class Overlay
             if (answer > 0)
             {
                 var top = new Rectangle(area.X, area.Y, area.Width, answer);
-                g.DrawImage(picture, top, edge, 0, area.Width, answer, GraphicsUnit.Pixel, look);
+                g.DrawImage(picture, top, 0, 0, area.Width, answer, GraphicsUnit.Pixel, look);
             }
             var bottom = new Rectangle(area.X, area.Bottom - field, area.Width, field);
-            g.DrawImage(picture, bottom, edge, pictureHeight - field, area.Width, field, GraphicsUnit.Pixel, look);
+            g.DrawImage(picture, bottom, 0, picture.Height - field, area.Width, field, GraphicsUnit.Pixel, look);
         }
         g.Restore(before);
     }
@@ -185,7 +169,6 @@ partial class Overlay
         links.NextFrame();
         if (IsPageHidden)
         {
-            KeepPageHidden();
             FadePicture();
             bool isWaiting = freshPicture != null || freshPictureAt != Never;
             if (!isGrowing && !isWaiting && hold == Hold.None)

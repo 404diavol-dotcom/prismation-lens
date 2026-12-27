@@ -11,12 +11,6 @@ static class Keyboard
     const byte UnusedKey = 0xFC;
     const uint TildeScanCode = 0x29;
 
-    [StructLayout(LayoutKind.Sequential)]
-    struct LastInput
-    {
-        public uint Size, Time;
-    }
-
     [DllImport("user32.dll")]
     static extern void keybd_event(byte key, byte scanCode, uint flags, UIntPtr extra);
 
@@ -25,9 +19,6 @@ static class Keyboard
 
     [DllImport("user32.dll")]
     static extern short GetAsyncKeyState(int key);
-
-    [DllImport("user32.dll")]
-    static extern bool GetLastInputInfo(ref LastInput input);
 
     // The key left of 1. German, French and other layouts give it another code.
     public static Keys TildeKey
@@ -39,25 +30,9 @@ static class Keyboard
         }
     }
 
-    public static double IdleSeconds
-    {
-        get
-        {
-            var input = new LastInput { Size = 8 };
-            GetLastInputInfo(ref input);
-            return unchecked((uint)Environment.TickCount - input.Time) / 1000.0;
-        }
-    }
-
     public static bool IsDown(Keys key)
     {
         return GetAsyncKeyState((int)key) < 0;
-    }
-
-    // Down now, or pressed since the previous question about this key.
-    public static bool WasPressed(Keys key)
-    {
-        return GetAsyncKeyState((int)key) != 0;
     }
 
     public static void Press(Keys key)
@@ -75,13 +50,6 @@ static class Keyboard
         Press(key);
         Thread.Sleep(40);
         Release(key);
-    }
-
-    public static void TapWithCtrl(Keys key)
-    {
-        Press(Keys.ControlKey);
-        Tap(key);
-        Release(Keys.ControlKey);
     }
 
     public static void PressNothing()

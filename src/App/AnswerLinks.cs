@@ -12,16 +12,11 @@ class AnswerLinks
         var links = new List<WordLink>();
         foreach (var answer in titles.GroupBy(x => x.AnswerId))
         {
-            List<Phrase> phrases;
-            if (!questions.TryGetValue(answer.Key, out phrases))
+            if (!questions.ContainsKey(answer.Key))
             {
-                if (answer.First().IsOld)
-                {
-                    continue;
-                }
-                phrases = questions[answer.Key] = lastQuestion;
+                questions[answer.Key] = lastQuestion;
             }
-            links.AddRange(MatchAnswer(answer.ToList(), phrases));
+            links.AddRange(MatchAnswer(answer.ToList(), questions[answer.Key]));
         }
         return links;
     }

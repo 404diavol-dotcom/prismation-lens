@@ -13,17 +13,8 @@ static class ProcessTools
         public uint Version, Control, State;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    struct BasicInformation
-    {
-        public IntPtr ExitStatus, Environment, Affinity, Priority, Id, ParentId;
-    }
-
     [DllImport("kernel32.dll")]
     static extern bool SetProcessInformation(IntPtr process, int kind, ref PowerState state, int size);
-
-    [DllImport("ntdll.dll")]
-    static extern int NtQueryInformationProcess(IntPtr process, int kind, ref BasicInformation info, int size, IntPtr returned);
 
     [DllImport("psapi.dll")]
     static extern bool EmptyWorkingSet(IntPtr process);
@@ -67,20 +58,6 @@ static class ProcessTools
         catch (Exception)
         {
             return null;
-        }
-    }
-
-    public static int ParentOf(Process process)
-    {
-        try
-        {
-            var info = new BasicInformation();
-            int result = NtQueryInformationProcess(process.Handle, 0, ref info, Marshal.SizeOf(info), IntPtr.Zero);
-            return result == 0 ? (int)info.ParentId : 0;
-        }
-        catch (Exception)
-        {
-            return 0;
         }
     }
 

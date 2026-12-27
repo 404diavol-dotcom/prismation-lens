@@ -21,6 +21,7 @@ partial class TranslationSession
     readonly Control owner;
     readonly Settings settings;
     readonly GeminiKeeper gemini;
+    ChatWindow chat;
     readonly Overlay overlay;
 
     readonly IntPtr game;
@@ -30,6 +31,9 @@ partial class TranslationSession
     readonly Stopwatch sinceStart = Stopwatch.StartNew();
     readonly object freezing = new object();
     volatile bool isOver;
+
+    // Another translation may start before the memory of the previous one is given back.
+    static volatile bool isScreenCovered;
 
     // The user wants to leave: by the cross, or by the button of the card that opens the chat.
     public Action CloseRequested, OpenChatRequested;
@@ -61,7 +65,7 @@ partial class TranslationSession
 
     public bool IsGame { get; private set; }
 
-    // Firefox or the game itself was closed.
+    // The browser or the game itself was closed.
     public bool HasLostWindow
     {
         get
@@ -90,11 +94,11 @@ partial class TranslationSession
     public void Start()
     {
         ProcessTools.SetOwnPriority(pauseMode == "none" ? ProcessPriorityClass.BelowNormal : ProcessPriorityClass.Normal);
-        Firefox.IsScreenCovered = true;
+        isScreenCovered = true;
         overlay.Show();
         WindowTools.Activate(overlay.Handle);
         overlay.Update();
-        gemini.StartTranslation(overlay, game, overlay.Bounds);
+        OpenChat();
 
         bool isPaused = false;
         if (pauseMode == "freeze")
@@ -106,6 +110,17 @@ partial class TranslationSession
             HoldKeyboard();
         }
         Recognize(isPaused ? ThreadsWhilePaused : ThreadsWhilePlaying);
+    }
+
+    // The page wakes up or loads while the user is choosing a word.
+    void OpenChat()
+    {
+        chat = gemini.StartTranslation(overlay.Bounds);
+        if (chat != null)
+        {
+            chat.Reported = OnReport;
+            overlay.AttachPage(chat.Handle);
+        }
     }
 
     bool TryToFreeze()
@@ -199,7 +214,6 @@ partial class TranslationSession
     public void Finish()
     {
         isOver = true;
-        CardWindow.VisibleAnswers = 0;
         gemini.FinishTranslation();
         if (overlay.IsCardSizeChanged)
         {
@@ -215,7 +229,7 @@ partial class TranslationSession
         WindowTools.Activate(game);
         overlay.Close();
         overlay.Dispose();
-        Firefox.IsScreenCovered = false;
+        isScreenCovered = false;
         ThreadPool.QueueUserWorkItem(unused => ReturnMemory());
 
         if (IsGame)
@@ -241,7 +255,7 @@ partial class TranslationSession
     static void ReturnMemory()
     {
         Thread.Sleep(2500);
-        if (Firefox.IsScreenCovered)
+        if (isScreenCovered)
         {
             return;
         }
@@ -253,7 +267,6 @@ partial class TranslationSession
         {
             ProcessTools.ReleaseMemory(self);
         }
-        Firefox.ReleaseMemory();
     }
 
     // Nothing may touch the overlay after the session is over.

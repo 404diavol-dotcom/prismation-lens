@@ -25,7 +25,7 @@ class TrayApp : Form
         ShowInTaskbar = false;
         CreateHandle();
         hotkeys = new HotkeyWatcher(Handle, active);
-        gemini = new GeminiKeeper(this, active);
+        gemini = new GeminiKeeper(active);
         menu.Renderer = new DarkMenu();
         menu.Font = Theme.TextFont(14);
         menu.ShowImageMargin = false;
@@ -160,8 +160,8 @@ class TrayApp : Form
         if (session == null && !gemini.OpenForSignIn())
         {
             ShowTip(Language.Pick(
-                "Нужен браузер Firefox: установите его с сайта mozilla.org.",
-                "Firefox is required: install it from mozilla.org."));
+                "Нужен WebView2 Runtime: установите его с сайта Microsoft.",
+                "WebView2 Runtime is required: install it from the Microsoft site."));
         }
     }
 

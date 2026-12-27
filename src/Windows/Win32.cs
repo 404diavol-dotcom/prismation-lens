@@ -10,7 +10,6 @@ static class Win32
     public static readonly IntPtr AlwaysOnTop = new IntPtr(-1);
     public static readonly IntPtr NotOnTop = new IntPtr(-2);
 
-    public const int CloseMessage = 0x10;
     public const int HotkeyMessage = 0x0312;
 
     [Flags]
@@ -20,18 +19,13 @@ static class Win32
         KeepPosition = 0x0002,
         KeepOrder = 0x0004,
         DoNotActivate = 0x0010,
-        FrameChanged = 0x0020,
         Show = 0x0040,
-        DoNotNotify = 0x0400,
-        DoNotWait = 0x4000,
         OrderOnly = KeepSize | KeepPosition | DoNotActivate
     }
 
     public enum Show
     {
         Hide = 0,
-        WithoutFocus = 4,
-        Minimized = 7,
         Restored = 9
     }
 
@@ -94,9 +88,6 @@ static class Win32
 
     [DllImport("user32.dll")]
     public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, Place flags);
-
-    [DllImport("user32.dll")]
-    public static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
     // ----- desktop composition -----
 

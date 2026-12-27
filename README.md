@@ -12,6 +12,9 @@
 >
 > Скачивайте её только здесь: [github.com/404diavol-dotcom/prismation-lens](https://github.com/404diavol-dotcom/prismation-lens). Если вы за неё заплатили — вас обманули.
 
+![Как это выглядит в игре / How it looks in a game](images/demo.gif)
+*Bloodborne: игра замирает, щелчок по слову, перевод, и игра идёт дальше. Ожидание ответа в записи сокращено. / The game freezes, one click, an answer, and the game goes on. The wait for Gemini is shortened here.*
+
 ![Перевод сразу нескольких слов / Several words translated at once](images/many-words.webp)
 *Можно спросить сразу несколько слов: от каждого идёт линия к своему переводу. / Ask about several words at once: each one gets a line to its own answer.*
 
@@ -36,7 +39,7 @@
 
 ### Что понадобится
 - Windows 11, 64-разрядная. На Windows 10 я программу не проверяла.
-- [Firefox](https://www.mozilla.org/firefox/). С другими браузерами карточка с переводом не работает.
+- Microsoft WebView2. В Windows 11 он уже есть, отдельный браузер ставить не нужно. Если его вдруг нет, возьмите [Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) на сайте Microsoft.
 - Аккаунт Google с доступом к [Gemini](https://gemini.google.com/).
 - Английский язык в Windows, без него программа не увидит слова на экране. Добавить его можно здесь: Параметры → Время и язык → Язык и регион.
 
@@ -46,7 +49,7 @@
 3. Нажмите «Открыть чат», войдите в Google и создайте новый чат. Отправьте в него текст, который открывает кнопка «Промпт».
 4. Скопируйте адрес этого чата в поле ссылки в настройках и сохраните.
 
-Чат открывается в отдельном профиле Firefox, поэтому ваших расширений там нет. Если нужен менеджер паролей, установите его прямо в этом окне, а после входа отключите, чтобы он не занимал память.
+Чат открывается в собственном окне программы, расширения браузера в нём не работают. Если пароль хранится в менеджере паролей, скопируйте его оттуда. Войти нужно один раз.
 
 Свой чат заводить не обязательно. Без него всё тоже работает, просто вопросы будут попадать в новые чаты.
 
@@ -57,6 +60,14 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
 Код лежит в `src`, каждая папка отвечает за своё: `Game` замораживает игру, `Recognition` находит слова, `Overlay` рисует карточку, `Look` отвечает за стекло, `Gemini` работает с чатом, `Forms` за окна настроек, `Windows` за вызовы системы, `App` соединяет всё вместе.
+
+### Две версии
+- **На WebView2, начиная с 1.3.0.** Основная: памяти уходит меньше, Firefox не нужен. Всё описание на этой странице о ней.
+- **На Firefox, до 1.2.3 включительно.** Прошлая: для неё нужен Firefox, и памяти она занимает больше. Она есть, но больше не развивается.
+
+На одной и той же сцене с открытой карточкой вышло около 550 МБ вместо 810. Между переводами обе почти ничего не занимают.
+
+Переходите со старой версии? Распакуйте новую поверх и один раз войдите в Google заново. Папку `firefox-profile` после этого можно удалить.
 
 ### Как пользоваться
 | Что сделать | Как |
@@ -79,7 +90,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 Щёлкните левой кнопкой по призме возле часов. Здесь меняются язык, клавиши, ссылка на чат, размер текста и плотность стекла. Там же можно решить, когда загружать Gemini:
 - **Каждый раз.** Памяти уходит меньше всего, но каждого перевода придётся ждать около 4 секунд.
 - **При первом.** До первого перевода память свободна, потом всё быстро.
-- **Заранее.** Быстро с самого начала, но занимает около 1 ГБ памяти.
+- **Заранее.** Быстро с самого начала, но чат загружается ещё до первого перевода.
 
 <img src="images/settings.png" width="420" alt="Окно настроек Prismation Lens">
 
@@ -97,14 +108,14 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 ### Важно знать
 - **Только одиночные игры.** Программа останавливает процесс игры. В сетевой игре из-за этого может оборваться соединение, а античит может выдать бан. Сетевые игры лучше сразу вписать в строку `no_freeze` в `settings.txt`.
 - **Правила Google.** Программа вставляет вопрос на страницу Gemini и читает ответ, а отправляете его вы сами. Условия Google ограничивают автоматический доступ к сервисам, поэтому решайте сами, подходит ли вам такой способ.
-- **Вход в Google.** Он хранится в папке `firefox-profile` в `%LOCALAPPDATA%\Prismation` или рядом с программой, если там лежит `settings.txt`. Никому не передавайте эту папку.
+- **Вход в Google.** Он хранится в папке `webview2-profile` в `%LOCALAPPDATA%\Prismation` или рядом с программой, если там лежит `settings.txt`. Никому не передавайте эту папку.
 - **Предупреждение Windows.** У программы нет платного сертификата издателя, поэтому при первом запуске SmartScreen может предупредить вас.
 - **Игра запущена от имени администратора?** Тогда и программу нужно запустить так же.
 
 ### Приватность
 Программа работает полностью локально, на вашем компьютере. Она не собирает телеметрию и не передаёт никаких данных автору, у проекта даже нет своего сервера.
 
-Наружу уходит только ваш вопрос: снимок экрана, название окна и выбранные слова отправляются из вашего Firefox в ваш собственный чат Gemini. Там действуют правила конфиденциальности Google. На диск снимки не сохраняются.
+Наружу уходит только ваш вопрос: снимок экрана, название окна и выбранные слова отправляются в ваш собственный чат Gemini. Там действуют правила конфиденциальности Google. На диск снимки не сохраняются.
 
 ### Отказ от ответственности
 Программа предоставляется «как есть» (AS IS), без каких-либо гарантий. Вы используете её на свой страх и риск. Автор не несёт ответственности за блокировки аккаунтов, баны в играх, потерю данных и любые иные последствия. Проект не связан с Google, Mozilla, Microsoft и издателями игр.
@@ -144,7 +155,7 @@ The project was designed, built and tested by the author using AI tools (Claude)
 
 ### What you need
 - 64-bit Windows 11. I have not tested Windows 10.
-- [Firefox](https://www.mozilla.org/firefox/). The answer card does not work with other browsers.
+- Microsoft WebView2. Windows 11 already has it, so no separate browser is needed. If it is missing, get the [Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) from Microsoft.
 - A Google account with access to [Gemini](https://gemini.google.com/).
 - English added in Windows, otherwise the program cannot find words on the screen: Settings → Time & language → Language & region.
 
@@ -154,7 +165,7 @@ The project was designed, built and tested by the author using AI tools (Claude)
 3. Click "Open chat", sign in to Google and create a new chat. Send it the text that the "Prompt" button opens.
 4. Copy the address of that chat into the link field in the settings and save.
 
-The chat opens in a separate Firefox profile, so your extensions are not there. If you need a password manager, install it in that window and turn it off after signing in to save memory.
+The chat opens in the program's own window, and browser extensions do not work there. If your password is in a password manager, copy it from there. You only sign in once.
 
 You don't have to set up a chat of your own. Everything works without it, the questions just go to new chats.
 
@@ -165,6 +176,14 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
 The code is in `src`, one folder for each job: `Game` freezes the game, `Recognition` finds the words, `Overlay` draws the card, `Look` makes the glass, `Gemini` works with the chat, `Forms` holds the settings windows, `Windows` talks to the system, and `App` ties it all together.
+
+### Two versions
+- **On WebView2, from 1.3.0.** The main one: it takes less memory and does not need Firefox. Everything on this page is about it.
+- **On Firefox, up to 1.2.3.** The previous one: it needs Firefox and takes more memory. It exists, but it is no longer developed.
+
+On the same scene with the card open it was about 550 MB instead of 810. Between translations both take almost nothing.
+
+Moving from the old version? Unpack the new one over it and sign in to Google once more. After that you can delete the `firefox-profile` folder.
 
 ### How to use it
 | What to do | How |
@@ -187,7 +206,7 @@ The code is in `src`, one folder for each job: `Game` freezes the game, `Recogni
 Left-click the prism near the clock. Here you change the language, the keys, the chat link, the text size and the glass density. You also decide when Gemini loads:
 - **Every time.** Uses the least memory, but each answer takes about 4 seconds longer.
 - **On first use.** No memory is used until the first question, then everything is fast.
-- **In advance.** Fast from the start, but takes about 1 GB of memory.
+- **In advance.** Fast from the start, but the chat is loaded before you need it.
 
 Answers follow the interface language: in English you get an explanation in simple English, in Russian you get a translation. If you switch the language, start a new chat with the new prompt.
 
@@ -203,14 +222,14 @@ In theory, everything should work in other single-player games too.
 ### Good to know
 - **Single-player games only.** The program stops the game's process. In an online game this can drop your connection, and an anti-cheat can ban you. It is best to list online games in the `no_freeze` line of `settings.txt` right away.
 - **Google's terms.** The program pastes the question into the Gemini page and reads the answer; you send it yourself. Google's terms restrict automated access, so decide for yourself whether this suits you.
-- **Your Google sign-in.** It is kept in the `firefox-profile` folder in `%LOCALAPPDATA%\Prismation`, or next to the program if `settings.txt` is there. Never share that folder.
+- **Your Google sign-in.** It is kept in the `webview2-profile` folder in `%LOCALAPPDATA%\Prismation`, or next to the program if `settings.txt` is there. Never share that folder.
 - **Windows warning.** The program has no paid publisher certificate, so SmartScreen may warn you on first start.
 - **Is the game running as administrator?** Then start the program the same way.
 
 ### Privacy
 The program runs entirely on your own computer. It collects no telemetry and sends no data to the author; the project does not even have a server.
 
-The only thing that leaves your computer is your question: the screenshot, the window title and the selected words go from your Firefox to your own Gemini chat, where Google's privacy policy applies. Screenshots are not saved to disk.
+The only thing that leaves your computer is your question: the screenshot, the window title and the selected words go to your own Gemini chat, where Google's privacy policy applies. Screenshots are not saved to disk.
 
 ### Disclaimer
 The program is provided "AS IS", without warranty of any kind, and you use it at your own risk. The author is not liable for account suspensions, bans in games, loss of data or any other consequences. The project is not affiliated with Google, Mozilla, Microsoft or any game publisher.

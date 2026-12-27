@@ -38,7 +38,6 @@ static class Program
 
             Log.Clear();
             GameFreezer.ResumeAfterCrash();
-            Firefox.CloseLeftover();
             NeverLeaveGameFrozen();
             if (settings.NoticeAccepted || IsNoticeAccepted())
             {

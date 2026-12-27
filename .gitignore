@@ -7,3 +7,5 @@ browser.pid
 frozen.txt
 *.exe
 settings.txt.new
+webview2-profile/
+/*.dll

@@ -34,7 +34,6 @@ class Settings
     public string Hotkey { get { return Get("hotkey", "`"); } }
     public string HotkeyAnywhere { get { return Get("hotkey_anywhere", "Alt+`"); } }
     public string ChatUrl { get { return Get("chat_url", DefaultChat); } }
-    public string Firefox { get { return Get("browser", "auto"); } }
     public string PauseMode { get { return Get("pause", "freeze").ToLowerInvariant(); } }
     public string OcrLanguage { get { return Get("ocr_language", "en-US"); } }
     public int GlassDensity { get { return Get("glass", 72); } }

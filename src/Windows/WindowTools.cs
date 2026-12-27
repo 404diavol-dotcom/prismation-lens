@@ -57,11 +57,6 @@ static class WindowTools
         Win32.SetWindowPos(window, after, 0, 0, 0, 0, Win32.Place.OrderOnly);
     }
 
-    public static void Close(IntPtr window)
-    {
-        Win32.PostMessage(window, Win32.CloseMessage, IntPtr.Zero, IntPtr.Zero);
-    }
-
     public static void RestoreIfMinimized(IntPtr window, Win32.Show how)
     {
         if (Win32.IsMinimized(window))

@@ -84,6 +84,12 @@ partial class Overlay
         return new Rectangle(card.X + Inset, card.Y + HeaderHeight, card.Width - 2 * Inset, height);
     }
 
+    // The page takes its future place while the frame still hides it.
+    public void PreparePage()
+    {
+        page.Move(PageArea);
+    }
+
     void MovePage()
     {
         if (IsCardOpen && page != null)
@@ -128,7 +134,6 @@ partial class Overlay
         fieldHeight = questionHeight;
         preparing.Stop();
         Invalidate();
-        page.Move(PageArea);
         // While the card grows, the page waits behind the frame and appears by itself.
         if (FitTo(questionHeight))
         {
@@ -144,20 +149,6 @@ partial class Overlay
     {
         fieldHeight = height;
         FitTo(height);
-    }
-
-    // The width of the page tells it which answers to show, so it has to be set again.
-    public void ShowNewAnswer()
-    {
-        fieldHeight = UsualFieldHeight;
-        if (IsPageHidden)
-        {
-            RefreshPageAfter(120);
-        }
-        else
-        {
-            MovePage();
-        }
     }
 
     public void ShowAnswer(int height)
