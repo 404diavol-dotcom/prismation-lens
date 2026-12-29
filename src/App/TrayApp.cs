@@ -6,7 +6,8 @@ using System.Windows.Forms;
 class TrayApp : Form
 {
     readonly NotifyIcon tray;
-    readonly ContextMenuStrip menu = new ContextMenuStrip();
+    readonly GlassMenu menu = new GlassMenu();
+    GlassMessage tip;
     readonly ActiveWindow active = new ActiveWindow();
     readonly HotkeyWatcher hotkeys;
     readonly GeminiKeeper gemini;
@@ -26,10 +27,6 @@ class TrayApp : Form
         CreateHandle();
         hotkeys = new HotkeyWatcher(Handle, active);
         gemini = new GeminiKeeper(active);
-        menu.Renderer = new DarkMenu();
-        menu.Font = Theme.TextFont(14);
-        menu.ShowImageMargin = false;
-        DarkMenu.RoundCorners(menu);
         tray = new NotifyIcon
         {
             Icon = AppInfo.LoadIcon(SystemInformation.SmallIconSize),
@@ -61,7 +58,13 @@ class TrayApp : Form
     // Called when the language changes and when a translation starts or ends.
     void FillMenu()
     {
-        menu.Items.Clear();
+        menu.Density = settings.GlassDensity;
+        while (menu.Items.Count > 0)
+        {
+            var item = menu.Items[0];
+            menu.Items.RemoveAt(0);
+            item.Dispose();
+        }
         if (session != null)
         {
             AddMenuItem(Language.Pick("Закрыть перевод и вернуться в игру", "Close and return to the game"), () => ReturnToGame());
@@ -97,7 +100,9 @@ class TrayApp : Form
 
     void ShowTip(string text)
     {
-        tray.ShowBalloonTip(4000, AppInfo.Name, text, ToolTipIcon.Info);
+        if (tip != null && !tip.IsDisposed) tip.Close();
+        tip = new GlassMessage(text, settings.GlassDensity, true);
+        tip.Show();
     }
 
     // ----- settings -----
@@ -199,6 +204,7 @@ class TrayApp : Form
 
     void Start(bool withPause)
     {
+        Log.Write("starting translation: " + (withPause ? "game" : "anywhere"));
         GameReturner.Cancel();
         session = new TranslationSession(this, settings, gemini, active, withPause);
         session.CloseRequested = () => ReturnToGame();
@@ -262,6 +268,8 @@ class TrayApp : Form
         {
             tray.Visible = false;
             tray.Dispose();
+            menu.Dispose();
+            if (tip != null) tip.Dispose();
             hotkeyTimer.Dispose();
             geminiTimer.Dispose();
             sessionTimer.Dispose();

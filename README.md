@@ -38,7 +38,7 @@
 Проект спроектирован, собран и протестирован автором с использованием ИИ-инструментов (Claude). Я реальный QA-инженер и постоянно работаю с ПО.
 
 ### Что понадобится
-- Windows 11, 64-разрядная. На Windows 10 я программу не проверяла.
+- Windows 11, 64-разрядная. На Windows 10 я программу не проверяла. Для стекла нужна видеокарта с поддержкой Direct3D 11 (уровень 11_0).
 - Microsoft WebView2. В Windows 11 он уже есть, отдельный браузер ставить не нужно. Если его вдруг нет, возьмите [Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) на сайте Microsoft.
 - Аккаунт Google с доступом к [Gemini](https://gemini.google.com/).
 - Английский язык в Windows, без него программа не увидит слова на экране. Добавить его можно здесь: Параметры → Время и язык → Язык и регион.
@@ -154,7 +154,7 @@ I wanted to create a universal and cheap program so that everyone can learn Engl
 The project was designed, built and tested by the author using AI tools (Claude). I am a real QA engineer and work with software all the time.
 
 ### What you need
-- 64-bit Windows 11. I have not tested Windows 10.
+- 64-bit Windows 11. I have not tested Windows 10. Glass requires a GPU with Direct3D 11 feature level 11_0.
 - Microsoft WebView2. Windows 11 already has it, so no separate browser is needed. If it is missing, get the [Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) from Microsoft.
 - A Google account with access to [Gemini](https://gemini.google.com/).
 - English added in Windows, otherwise the program cannot find words on the screen: Settings → Time & language → Language & region.
@@ -257,3 +257,11 @@ gh attestation verify Prismation.exe --repo 404diavol-dotcom/prismation-lens
 [Сторонние материалы / Third-party notices](THIRD-PARTY.txt) · [Журнал изменений / Changelog](CHANGELOG.md)
 
 Copyright (c) 2026 404diavol-dotcom
+
+## Нумерация версий / Versioning
+
+| Часть / Part | Когда меняется | When to increment |
+| --- | --- | --- |
+| X.0.0 | Масштабная переработка и оптимизация программы с проверкой совместной работы функций | Major redesign and optimization across the application, including integration checks |
+| 1.X.0 | Новая функция или значительное изменение одной части программы, например новый движок стекла | New feature or substantial change within one subsystem, such as a new glass renderer |
+| 1.4.X | Исправление ошибки без новых функций | Bug fixes and hotfixes without new features |

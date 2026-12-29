@@ -24,7 +24,7 @@ class GeminiKeeper
     public void Apply(Settings fresh)
     {
         settings = fresh;
-        if (IsAlive && !isTranslating && !Chat.Fits(settings))
+        if (IsAlive && !isTranslating && (settings.Loading == BrowserLoading.EveryTime || !Chat.Fits(settings)))
         {
             Close();
         }
@@ -148,6 +148,7 @@ class GeminiKeeper
     // Loading takes the processor for a moment: never during a game.
     void LoadInAdvance()
     {
+        if (signIn != null && !signIn.IsDisposed) return;
         if (!IsAlive && DateTime.Now >= nextLoadAt && !active.IsGame)
         {
             nextLoadAt = DateTime.Now.AddSeconds(60);

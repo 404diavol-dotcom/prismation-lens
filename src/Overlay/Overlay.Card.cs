@@ -159,6 +159,11 @@ partial class Overlay
 
     public void ShowFailure(string what, string details, string button)
     {
+        if (page != null && IsCardOpen)
+        {
+            WindowTools.ChangeOrder(page.Handle, Handle);
+            ForgetPagePictures();
+        }
         state = CardState.Failed;
         failure = what;
         failureDetails = details;
@@ -204,7 +209,7 @@ partial class Overlay
     {
         // The new picture goes first: Windows may ask to repaint while it is being made.
         Bitmap old = cardGlass;
-        Bitmap fresh = glass.Render(place, CornerRadius, Rim, density, old);
+        Bitmap fresh = glass.Render(place, CornerRadius, Rim, density, old, clock.ElapsedMilliseconds);
         ShowCard(place, fresh, cardShadow);
         if (hold == Hold.None)
         {
@@ -319,7 +324,7 @@ partial class Overlay
     void PaintHeader(Graphics g)
     {
         var place = new RectangleF(card.X + Inset + 5, card.Y + Rim - 3, card.Width - 2 * Inset - 50, 36);
-        Theme.DrawText(g, title, Theme.TextFont(15), Theme.Gray(222), place, StringAlignment.Near);
+        Theme.DrawText(g, title, Theme.StrongFont(15), Theme.Text, place, StringAlignment.Near);
         using (var brush = new SolidBrush(Theme.White(isCloseHovered ? 95 : 38)))
         {
             g.FillEllipse(brush, CloseButton);
@@ -351,23 +356,16 @@ partial class Overlay
         string text = isLong
             ? Language.Pick("Открываю Gemini, первый раз это дольше…", "Opening Gemini, the first time takes longer…")
             : Language.Pick("Готовлю вопрос для Gemini…", "Preparing the question for Gemini…");
-        using (var brush = new SolidBrush(Theme.SoftText))
-        {
-            g.DrawString(text, Theme.TextFont(14), brush, TextLeft, TextTop + 132);
-        }
+        Theme.DrawTextBlock(g, text, Theme.TextFont(14), Theme.SoftText, new RectangleF(TextLeft, TextTop + 132, TextWidth, 44));
     }
 
     void PaintFailure(Graphics g)
     {
-        using (var bright = new SolidBrush(Theme.Text))
-        using (var soft = new SolidBrush(Theme.SoftText))
-        {
-            g.DrawString(failure, Theme.StrongFont(17), bright, new RectangleF(TextLeft, TextTop, TextWidth, 50));
-            g.DrawString(failureDetails, Theme.TextFont(15), soft, new RectangleF(TextLeft, TextTop + 52, TextWidth, 90));
-        }
+        Theme.DrawTextBlock(g, failure, Theme.StrongFont(17), Theme.Text, new RectangleF(TextLeft, TextTop, TextWidth, 50));
+        Theme.DrawTextBlock(g, failureDetails, Theme.TextFont(15), Theme.SoftText, new RectangleF(TextLeft, TextTop + 52, TextWidth, 90));
         if (failureButton != null)
         {
-            Theme.FillRound(g, FailureButton, 42, Theme.Gray(isFailureButtonHovered ? 146 : 96));
+            Theme.FillRound(g, FailureButton, 42, Color.FromArgb(190, Theme.Gray(isFailureButtonHovered ? 146 : 96)));
             KeyHints.Draw(g, failureButton, FailureButton, 15);
         }
     }

@@ -8,7 +8,7 @@ using System.Windows.Forms;
 class SettingsForm : CardForm
 {
     const int FormWidth = 560;
-    const int FormHeight = 814;
+    const int FormHeight = 858;
     const int Rim = 28;
     const int GlassRadius = 36;
     const int Side = 38;
@@ -21,8 +21,8 @@ class SettingsForm : CardForm
     {
         new Rectangle(Side, 92, PanelWidth, 158),
         new Rectangle(Side, 262, PanelWidth, 212),
-        new Rectangle(Side, 486, PanelWidth, 134),
-        new Rectangle(Side, 698, PanelWidth, 86)
+        new Rectangle(Side, 486, PanelWidth, 178),
+        new Rectangle(Side, 742, PanelWidth, 86)
     };
 
     static readonly Rectangle ChatBox = new Rectangle(TextLeft, 324, 300, 36);
@@ -33,10 +33,16 @@ class SettingsForm : CardForm
     readonly KeyField hotkey, hotkeyAnywhere;
     readonly TextBox chat;
     readonly PillButton[] loadingButtons = new PillButton[3];
+    readonly PillButton[] imprintButtons = new PillButton[2];
     readonly Slider textSize, density;
     readonly Timer watch = new Timer { Interval = 350 };
+    readonly Timer animTimer = new Timer { Interval = 16 };
+    readonly System.Diagnostics.Stopwatch glassClock = System.Diagnostics.Stopwatch.StartNew();
 
     BrowserLoading loading;
+    bool cursorImprint;
+    float lightTx, lightTy, aimX, aimY;
+    long lastLightTick, lastDrawMs = -100;
     string warning = "";
 
     Glass glass;
@@ -49,7 +55,7 @@ class SettingsForm : CardForm
 
     public bool IsSaved { get; private set; }
 
-    public SettingsForm(Settings settings) : base(FormWidth, FormHeight, 74)
+    public SettingsForm(Settings settings) : base(FormWidth, FormHeight, GlassRadius)
     {
         SetLabel(this, () => AppInfo.Name + Language.Pick(": настройки", ": settings"));
         PutInTheMiddle();
@@ -70,13 +76,18 @@ class SettingsForm : CardForm
         textSize.Changed += Invalidate;
         density = AddSlider(572, 50, 95, settings.GlassDensity);
         density.Changed += RenderGlass;
+        chat.ContextMenuStrip = GlassMenu.ForEdit(chat, () => density.Current);
+        AddImprintButtons(settings.CursorImprint);
 
-        AddButton("Промпт", "Prompt", new Rectangle(Side, 646, 110, 40), () => AppInfo.OpenInNotepad(Settings.RulesPath));
-        AddButton("Отмена", "Cancel", new Rectangle(Side + PanelWidth - 274, 646, 114, 40), Close);
-        AddButton("Сохранить", "Save", new Rectangle(Side + PanelWidth - 150, 646, 150, 40), SaveAndClose).IsPrimary = true;
+        AddButton("Промпт", "Prompt", new Rectangle(Side, 690, 110, 40), () => AppInfo.OpenInNotepad(Settings.RulesPath));
+        AddButton("Отмена", "Cancel", new Rectangle(Side + PanelWidth - 274, 690, 114, 40), Close);
+        AddButton("Сохранить", "Save", new Rectangle(Side + PanelWidth - 150, 690, 150, 40), SaveAndClose).IsPrimary = true;
         AddLanguageButtons(FormWidth - 72, Rim + 6);
-        Controls.Add(new SiteLink { Left = TextLeft, Top = 728, Width = TextWidth });
+        Controls.Add(new SiteLink { Left = TextLeft, Top = 772, Width = TextWidth });
 
+        animTimer.Tick += (sender, e) => StepGlassEffects();
+        HookHoverLight(this);
+        MouseLeave += (sender, e) => { if (!IsDragged) AimLight(0f, 0f); };
         CaptureScreen();
     }
 
@@ -109,12 +120,14 @@ class SettingsForm : CardForm
         {
             Text = url,
             Left = ChatBox.X + 12,
-            Top = ChatBox.Y + 8,
+
             Width = ChatBox.Width - 24,
             BorderStyle = BorderStyle.None,
+            BackColor = Theme.Panel,
             ForeColor = Theme.Text,
-            Font = Theme.TextFont(15)
+            Font = FormText.Body
         };
+        field.Top = ChatBox.Y + (ChatBox.Height - field.Height) / 2;
         field.GotFocus += (sender, e) => Invalidate();
         field.LostFocus += (sender, e) => Invalidate();
         Controls.Add(field);
@@ -140,6 +153,127 @@ class SettingsForm : CardForm
             loadingButtons[i].IsPrimary = i == (int)chosen;
         }
         Invalidate();
+    }
+
+    void AddImprintButtons(bool enabled)
+    {
+        const int width = 104, gap = 8;
+        int right = TextLeft + TextWidth;
+        imprintButtons[0] = AddButton("Вкл.", "On", new Rectangle(right - 2 * width - gap, 612, width, 34), () => ChooseImprint(true));
+        imprintButtons[1] = AddButton("Выкл.", "Off", new Rectangle(right - width, 612, width, 34), () => ChooseImprint(false));
+        ChooseImprint(enabled);
+    }
+
+    void ChooseImprint(bool enabled)
+    {
+        cursorImprint = enabled;
+        imprintButtons[0].IsPrimary = enabled;
+        imprintButtons[1].IsPrimary = !enabled;
+        if (glass != null)
+        {
+            glass.ImprintsEnabled = enabled;
+            glass.PrepareImprints();
+            if (!enabled)
+            {
+                glass.ClearMarks();
+                RenderGlass();
+            }
+        }
+        Invalidate();
+    }
+
+    void HookHoverLight(Control root)
+    {
+        foreach (Control child in root.Controls)
+        {
+            child.MouseMove += (sender, e) =>
+            {
+                if (IsDragged) return;
+                Point pt = PointToClient(child.PointToScreen(e.Location));
+                OnGlassHover(pt);
+            };
+            child.MouseDown += (sender, e) =>
+            {
+                if (e.Button == MouseButtons.Left && glass != null && cursorImprint)
+                {
+                    Point pt = PointToClient(child.PointToScreen(e.Location));
+                    StampAt(pt);
+                }
+            };
+        }
+    }
+
+    void OnGlassHover(Point pt)
+    {
+        if (glass != null && cursorImprint)
+        {
+            glass.Slide(pt.X, pt.Y, glassClock.ElapsedMilliseconds);
+        }
+        AimLight((pt.X - FormWidth * 0.5f) / FormWidth * 0.29f, (pt.Y - FormHeight * 0.5f) / FormHeight * 0.29f);
+    }
+
+    void StampAt(Point pt)
+    {
+        if (glass == null || !cursorImprint) return;
+        glass.Touch(pt.X, pt.Y, glassClock.ElapsedMilliseconds);
+        WakeGlassAnim();
+        RenderGlass();
+    }
+
+    void WakeGlassAnim()
+    {
+        if (animTimer.Interval != 16) animTimer.Interval = 16;
+        if (animTimer.Enabled) return;
+        lastLightTick = glassClock.ElapsedMilliseconds - 9;
+        animTimer.Start();
+    }
+
+    void AimLight(float x, float y)
+    {
+        if (Math.Abs(aimX - x) + Math.Abs(aimY - y) < 0.0002f) return;
+        aimX = x; aimY = y;
+        WakeGlassAnim();
+        StepGlassEffects();
+    }
+
+    void StepGlassEffects()
+    {
+        if (glass == null) { animTimer.Stop(); return; }
+        long now = glassClock.ElapsedMilliseconds;
+        float k = 1f - (float)Math.Exp(-(now - lastLightTick) / 38.0);
+        lastLightTick = now;
+        lightTx += (aimX - lightTx) * k;
+        lightTy += (aimY - lightTy) * k;
+        bool settled = Math.Abs(aimX - lightTx) + Math.Abs(aimY - lightTy) < 0.0008f;
+        if (settled)
+        {
+            lightTx = aimX; lightTy = aimY;
+            if (!glass.HasActiveMarks(now)) animTimer.Stop();
+            else if (animTimer.Interval != 33) animTimer.Interval = 33;
+        }
+        glass.SetTilt(lightTx, lightTy);
+        if (!animTimer.Enabled || now - lastDrawMs >= 15)
+        {
+            RenderGlass();
+        }
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button == MouseButtons.Left && glass != null && cursorImprint)
+        {
+            StampAt(e.Location);
+        }
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (!IsDragged)
+        {
+            OnGlassHover(e.Location);
+        }
     }
 
     // ----- saving -----
@@ -188,7 +322,8 @@ class SettingsForm : CardForm
                 { "ui_language", Language.IsEnglish ? "en" : "ru" },
                 { "keep_browser", ((int)loading).ToString() },
                 { "text_size", textSize.Current.ToString() },
-                { "glass", density.Current.ToString() }
+                { "glass", density.Current.ToString() },
+                { "cursor_imprint", cursorImprint ? "1" : "0" }
             });
         }
         catch (Exception e)
@@ -285,7 +420,7 @@ class SettingsForm : CardForm
             screen = Screen.FromRectangle(Bounds).Bounds;
             using (var picture = CaptureWithoutThisWindow())
             {
-                glass = new Glass(picture);
+                Glass.Refresh(ref glass, picture, cursorImprint, lightTx, lightTy);
             }
         }
         catch (Exception e)
@@ -327,49 +462,69 @@ class SettingsForm : CardForm
             return;
         }
 
+        lastDrawMs = glassClock.ElapsedMilliseconds;
         var place = new Rectangle(Left - screen.X, Top - screen.Y, FormWidth, FormHeight);
         Bitmap old = background;
-        background = glass.Render(place, GlassRadius, Rim, density.Current, old);
+        background = glass.Render(place, GlassRadius, Rim, density.Current, old, lastDrawMs);
         if (old != null && old != background)
         {
             old.Dispose();
         }
+        Rectangle dirty = glass.Dirty;
+        if (dirty.IsEmpty) return;
         using (var g = Graphics.FromImage(background))
         {
+            // Only the pixels just copied from the GPU lost their panel layers.
+            g.SetClip(dirty);
             Theme.Smooth(g);
             foreach (var panel in Panels)
             {
-                Theme.FillRound(g, panel, 40, Theme.White(17));
-                Theme.OutlineRound(g, panel, 40, Theme.White(40));
+                if (!dirty.IntersectsWith(Rectangle.Inflate(panel, 2, 2))) continue;
+                Theme.FillRound(g, panel, 40, Theme.Black(62));
+                Theme.OutlineRound(g, panel, 40, Theme.White(52));
             }
+            Theme.FillRound(g, ChatBox, 20, Theme.Black(71));
         }
-
-        // A Windows text field cannot be transparent, so it takes the colour of the glass under it.
-        chat.BackColor = Darker(AverageColor(background, Rectangle.Inflate(ChatBox, -8, -4)));
-        Invalidate(true);
+        if (dirty.IntersectsWith(chat.Bounds)) UpdateEditBrush();
+        Invalidate(dirty, true);
     }
 
-    static Color AverageColor(Bitmap picture, Rectangle area)
+    // Keep the native edit control for keyboard selection, paste, IME and the caret.
+    // Its background brush uses the exact pixels below the field.
+    IntPtr editBrush;
+    [DllImport("gdi32.dll")] static extern IntPtr CreatePatternBrush(IntPtr bitmap);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr handle);
+    [DllImport("gdi32.dll")] static extern int SetBkMode(IntPtr dc, int mode);
+    [DllImport("gdi32.dll")] static extern uint SetTextColor(IntPtr dc, int color);
+
+    void UpdateEditBrush()
     {
-        int red = 0, green = 0, blue = 0, count = 0;
-        for (int y = area.Y; y < area.Bottom; y += 6)
+        using (var patch = background.Clone(chat.Bounds, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
         {
-            for (int x = area.X; x < area.Right; x += 9)
+            IntPtr bitmap = patch.GetHbitmap();
+            try
             {
-                Color color = picture.GetPixel(x, y);
-                red += color.R;
-                green += color.G;
-                blue += color.B;
-                count++;
+                IntPtr next = CreatePatternBrush(bitmap);
+                if (next == IntPtr.Zero) return;
+                if (editBrush != IntPtr.Zero) DeleteObject(editBrush);
+                editBrush = next;
             }
+            finally { DeleteObject(bitmap); }
         }
-        return Color.FromArgb(red / count, green / count, blue / count);
     }
 
-    static Color Darker(Color color)
+    protected override void WndProc(ref Message m)
     {
-        const double part = 0.72;
-        return Color.FromArgb((int)(color.R * part), (int)(color.G * part), (int)(color.B * part));
+        const int EditColor = 0x0133;
+        if (m.Msg == EditColor && chat != null && chat.IsHandleCreated &&
+            m.LParam == chat.Handle && editBrush != IntPtr.Zero)
+        {
+            SetTextColor(m.WParam, ColorTranslator.ToWin32(Theme.Text));
+            SetBkMode(m.WParam, 1);
+            m.Result = editBrush;
+            return;
+        }
+        base.WndProc(ref m);
     }
 
     // ----- painting -----
@@ -394,24 +549,24 @@ class SettingsForm : CardForm
         PaintGemini(g);
         PaintLook(g);
         PaintAuthor(g);
-        PaintCentered(g, warning, Theme.TextFont(13), Color.FromArgb(255, 180, 180), 622);
+        PaintCentered(g, warning, FormText.Caption, Color.FromArgb(255, 180, 180), 666);
     }
 
     static void PaintKeys(Graphics g)
     {
-        PaintTitle(g, Language.Pick("Клавиши", "Keys"), 102);
+        PaintTitle(g, Language.Pick("Горячие клавиши", "Shortcuts"), 102);
         PaintLine(g, Language.Pick("Перевод с паузой игры", "Translate and pause the game"), 130);
-        PaintLine(g, Language.Pick("Перевод без паузы, везде", "Translate without pause, anywhere"), 170);
+        PaintLine(g, Language.Pick("Перевод без паузы в любом окне", "Translate anywhere without pausing"), 170);
         PaintNote(g, Language.Pick(
-            "Кликните по полю и нажмите клавишу. Backspace отключает вторую.",
-            "Click a field and press a key. Backspace turns the second one off."), 212);
+            "Выберите поле и нажмите клавишу. Backspace сбросит вторую.",
+            "Click a field and press a key. Backspace clears the second."), 212);
     }
 
     void PaintGemini(Graphics g)
     {
         PaintTitle(g, "Gemini", 272);
         PaintNote(g, Language.Pick("Ссылка на ваш чат", "Link to your chat"), 299);
-        Theme.FillRound(g, ChatBox, 20, chat.BackColor);
+
         Theme.OutlineRound(g, ChatBox, 20, Theme.White(chat.Focused ? 210 : 50));
         PaintNote(g, Language.Pick("Когда загружать Gemini", "When to load Gemini"), 370);
         PaintNote(g, AboutLoading(), 441);
@@ -419,21 +574,29 @@ class SettingsForm : CardForm
 
     void PaintLook(Graphics g)
     {
-        PaintTitle(g, Language.Pick("Вид карточки", "Card look"), 496);
-        PaintLine(g, Language.Pick("Размер текста: ", "Text size: ") + textSize.Current, 530);
-        PaintLine(g, Language.Pick("Плотность стекла: ", "Glass density: ") + density.Current + "%", 570);
+        PaintTitle(g, Language.Pick("Вид карточки", "Card appearance"), 496);
+        PaintSliderLabel(g, Language.Pick("Размер текста", "Text size"), textSize.Current.ToString(), 530);
+        PaintSliderLabel(g, Language.Pick("Плотность стекла", "Glass density"), density.Current + "%", 570);
+        PaintLine(g, Language.Pick("Отпечаток мыши", "Mouse imprint"), 612);
+    }
+
+    static void PaintSliderLabel(Graphics g, string label, string value, int top)
+    {
+        PaintLine(g, label, top);
+        var column = new RectangleF(TextLeft + 138, top, 54, 34);
+        FormText.Draw(g, value, FormText.Value, Theme.Text, column, StringAlignment.Far);
     }
 
     static void PaintAuthor(Graphics g)
     {
         string free = Language.Pick(
-            "Prismation Lens распространяется ТОЛЬКО бесплатно",
-            "Prismation Lens is distributed ONLY for free");
+            "Prismation Lens распространяется только бесплатно",
+            "Prismation Lens is distributed free of charge");
         string scam = Language.Pick(
-            "Если вы за неё заплатили — вас обманули. Автор: ",
+            "Если вы заплатили, вас обманули. Автор: ",
             "If you paid for it, you were scammed. Author: ");
-        PaintCentered(g, free, Theme.StrongFont(15), Theme.Text, 704);
-        PaintCentered(g, scam + AppInfo.Author, Theme.TextFont(13), Theme.Gray(225), 754);
+        PaintCentered(g, free, FormText.Value, Theme.Text, 748);
+        PaintCentered(g, scam + AppInfo.Author, FormText.Caption, FormText.Secondary, 798);
     }
 
     string AboutLoading()
@@ -442,37 +605,37 @@ class SettingsForm : CardForm
         {
             case BrowserLoading.EveryTime:
                 return Language.Pick(
-                    "Меньше всего памяти, но каждый раз ждать около 4 секунд.",
-                    "Least memory, but about 4 seconds of waiting every time.");
+                    "После каждого перевода окно Gemini закрывается.",
+                    "Gemini opens for each translation and closes afterwards.");
             case BrowserLoading.OnFirstUse:
                 return Language.Pick(
-                    "До первого перевода память свободна, потом всё быстро.",
-                    "No memory used until the first translation, then fast.");
+                    "При первом переводе Gemini загружается, затем засыпает.",
+                    "Gemini loads on first use and sleeps between translations.");
             default:
                 return Language.Pick(
-                    "Быстро с первого раза, но чат загружается ещё до перевода.",
-                    "Fast from the start, but the chat loads before you need it.");
+                    "Gemini загружается заранее и ждёт в спящем режиме.",
+                    "Gemini loads in advance and sleeps until needed.");
         }
     }
 
     static void PaintTitle(Graphics g, string text, int top)
     {
-        Theme.DrawText(g, text, Theme.StrongFont(16), Theme.Text, new RectangleF(TextLeft, top, TextWidth, 24), StringAlignment.Near);
+        FormText.Draw(g, text, FormText.Section, Theme.Text, new RectangleF(TextLeft, top, TextWidth, 24), StringAlignment.Near);
     }
 
     static void PaintLine(Graphics g, string text, int top)
     {
-        Theme.DrawText(g, text, Theme.TextFont(15), Theme.Gray(232), new RectangleF(TextLeft, top, TextWidth, 34), StringAlignment.Near);
+        FormText.Draw(g, text, FormText.Body, Theme.Text, new RectangleF(TextLeft, top, TextWidth, 34), StringAlignment.Near);
     }
 
     static void PaintNote(Graphics g, string text, int top)
     {
-        Theme.DrawText(g, text, Theme.TextFont(13), Theme.Gray(205), new RectangleF(TextLeft, top, TextWidth, 22), StringAlignment.Near);
+        FormText.Draw(g, text, FormText.Caption, FormText.Secondary, new RectangleF(TextLeft, top, TextWidth, 22), StringAlignment.Near);
     }
 
     static void PaintCentered(Graphics g, string text, Font font, Color color, int top)
     {
-        Theme.DrawText(g, text, font, color, new RectangleF(Side, top, PanelWidth, 23), StringAlignment.Center);
+        FormText.Draw(g, text, font, color, new RectangleF(Side, top, PanelWidth, 23), StringAlignment.Center);
     }
 
     protected override void Dispose(bool disposing)
@@ -480,6 +643,13 @@ class SettingsForm : CardForm
         if (disposing)
         {
             watch.Dispose();
+            if (editBrush != IntPtr.Zero) { DeleteObject(editBrush); editBrush = IntPtr.Zero; }
+            animTimer.Dispose();
+            if (glass != null)
+            {
+                glass.Dispose();
+                glass = null;
+            }
             if (background != null)
             {
                 background.Dispose();

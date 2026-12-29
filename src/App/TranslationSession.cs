@@ -57,7 +57,7 @@ partial class TranslationSession
             Thread.Sleep(60);
         }
 
-        overlay = new Overlay(frame, screen.Bounds, settings.GlassDensity, SavedCardSize());
+        overlay = new Overlay(frame, screen.Bounds, settings.GlassDensity, SavedCardSize(), settings.CursorImprint);
         overlay.Dismissed = () => CloseRequested();
         overlay.CardButtonClicked = () => OpenChatRequested();
         overlay.Asked = Ask;

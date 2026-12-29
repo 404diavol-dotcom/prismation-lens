@@ -18,11 +18,27 @@ partial class Overlay
     readonly Stopwatch fade = new Stopwatch();
     readonly Stopwatch growth = new Stopwatch();
     readonly Stopwatch sincePageMoved = Stopwatch.StartNew();
+    readonly Timer frameTimer = new Timer { Interval = 15 };
     readonly Timer settling = new Timer { Interval = 130 };
 
     Bitmap pagePicture, freshPicture;
     long freshPictureAt = Never;
-    bool areFramesRunning;
+    long lastImprintFrameMs = -100, lastLightTickMs;
+    float lightTx, lightTy, aimLightX, aimLightY;
+    bool hadActiveImprint, lightMoving;
+
+
+    void AimCardLight(float x, float y)
+    {
+        if (Math.Abs(aimLightX - x) + Math.Abs(aimLightY - y) < 0.0002f) return;
+        aimLightX = x; aimLightY = y;
+        if (!lightMoving)
+        {
+            lightMoving = true;
+            lastLightTickMs = clock.ElapsedMilliseconds - 9;
+        }
+        StartFrames();
+    }
 
     StretchyGlass stretchy;
     Rectangle growFrom, growTo;
@@ -49,7 +65,6 @@ partial class Overlay
         }
         Invalidate(card);
         Update();
-        Win32.DwmFlush();
         WindowTools.ChangeOrder(page.Handle, Handle);
         return true;
     }
@@ -65,8 +80,6 @@ partial class Overlay
             // Enter goes to Gemini again.
             WindowTools.Activate(page.Handle);
         }
-        Win32.DwmFlush();
-        Win32.DwmFlush();
         ForgetPagePictures();
         Invalidate(card);
     }
@@ -132,31 +145,23 @@ partial class Overlay
 
     // ----- frames -----
 
+    // A posted callback can keep draining its own queue and starve input.
     void StartFrames()
     {
-        if (!areFramesRunning)
-        {
-            areFramesRunning = true;
-            QueueFrame();
-        }
+        if (frameTimer.Interval != 15) frameTimer.Interval = 15;
+        if (!frameTimer.Enabled) frameTimer.Start();
     }
 
-    // Every frame waits for the monitor, and between frames the window answers to the mouse and keys.
-    void QueueFrame()
+    void DrawFrame()
     {
-        BeginInvoke((Action)(() =>
+        if (hold != Hold.None && dragTarget != drawnTarget)
         {
-            if (IsDisposed)
-            {
-                return;
-            }
-            areFramesRunning = NextFrame();
-            if (areFramesRunning)
-            {
-                Win32.DwmFlush();
-                QueueFrame();
-            }
-        }));
+            DrawLatestDrag();
+        }
+        if (!NextFrame() && (hold == Hold.None || dragTarget == drawnTarget))
+        {
+            frameTimer.Stop();
+        }
     }
 
     // Returns false when nothing moves any more.
@@ -176,8 +181,49 @@ partial class Overlay
                 ReturnPage();
             }
         }
+        long now = clock.ElapsedMilliseconds;
+        bool redrawCard = false;
+        if (lightMoving)
+        {
+            float k = 1f - (float)Math.Exp(-(now - lastLightTickMs) / 38.0);
+            lastLightTickMs = now;
+            lightTx += (aimLightX - lightTx) * k;
+            lightTy += (aimLightY - lightTy) * k;
+            if (Math.Abs(aimLightX - lightTx) + Math.Abs(aimLightY - lightTy) < 0.0008f)
+            {
+                lightTx = aimLightX; lightTy = aimLightY;
+                lightMoving = false;
+            }
+            glass.SetTilt(lightTx, lightTy);
+            redrawCard = true;
+        }
+        bool hasImprint = HasCard && !isGrowing && hold == Hold.None && glass.HasActiveMarks(now);
+        if (hasImprint || hadActiveImprint)
+        {
+            if (redrawCard || !hasImprint || now - lastImprintFrameMs >= 30)
+            {
+                lastImprintFrameMs = now;
+                hadActiveImprint = hasImprint;
+                redrawCard = true;
+            }
+        }
+        if (redrawCard && HasCard && !isGrowing && hold == Hold.None)
+        {
+            Bitmap fresh = glass.Render(card, CornerRadius, Rim, density, cardGlass, now);
+            Replace(ref cardGlass, fresh);
+            Rectangle damage = glass.Dirty;
+            if (!damage.IsEmpty)
+            {
+                damage.Offset(card.Location);
+                Invalidate(damage);
+            }
+        }
         bool isPictureChanging = IsPageHidden && (freshPicture != null || freshPictureAt != Never);
-        return isGrowing || links.IsDrawing || isPictureChanging;
+        if (isGrowing || links.IsDrawing || isPictureChanging || lightMoving) return true;
+
+        // Fading marks alone do not need a wake-up on every monitor refresh.
+        if (hasImprint && frameTimer.Interval != 32) frameTimer.Interval = 32;
+        return hasImprint;
     }
 
     void FadePicture()

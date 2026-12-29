@@ -111,18 +111,18 @@ class PillButton : ClickableControl
 
     protected virtual void DrawLabel(Graphics g)
     {
-        Font font = isPrimary ? Theme.StrongFont(15) : Theme.TextFont(15);
-        Theme.DrawText(g, Text, font, Theme.Text, new RectangleF(0, 0, Width, Height - 1), StringAlignment.Center);
+        Font font = isPrimary ? FormText.Emphasis : FormText.Body;
+        FormText.Draw(g, Text, font, Theme.Text, new RectangleF(0, 0, Width, Height - 1), StringAlignment.Center);
     }
 
     Brush CreateFill()
     {
         if (!isPrimary)
         {
-            return new SolidBrush(Theme.White(IsHovered ? 46 : 20));
+            return new SolidBrush(IsHovered ? Theme.Black(55) : Theme.Black(82));
         }
-        Color light = Theme.Gray(IsHovered ? 122 : 98);
-        Color dark = Theme.Gray(IsHovered ? 92 : 68);
+        Color light = Color.FromArgb(190, Theme.Gray(IsHovered ? 128 : 104));
+        Color dark = Color.FromArgb(190, Theme.Gray(IsHovered ? 96 : 72));
         return new LinearGradientBrush(ClientRectangle, light, dark, 20f);
     }
 }
@@ -154,9 +154,9 @@ class SiteLink : ClickableControl
 
     protected override void Draw(Graphics g)
     {
-        Font font = Theme.StrongFont(14);
+        Font font = FormText.Link;
         Color color = IsHovered || Focused ? Color.White : Blue;
-        Theme.DrawText(g, Text, font, color, ClientRectangle, StringAlignment.Center);
+        FormText.Draw(g, Text, font, color, ClientRectangle, StringAlignment.Center);
 
         float length = Math.Min(Width, g.MeasureString(Text, font).Width - 6);
         using (var pen = new Pen(Color.FromArgb(IsHovered ? 255 : 150, color)))
@@ -241,11 +241,11 @@ class KeyField : GlassControl
     protected override void Draw(Graphics g)
     {
         var box = new RectangleF(1, 1, Width - 3, Height - 3);
-        Theme.FillRound(g, box, 18, Theme.White(Focused ? 58 : IsHovered ? 40 : 24));
-        Theme.OutlineRound(g, box, 18, Theme.White(Focused ? 210 : 50));
+        Theme.FillRound(g, box, 18, Focused ? Theme.Black(48) : IsHovered ? Theme.Black(64) : Theme.Black(86));
+        Theme.OutlineRound(g, box, 18, Theme.White(Focused ? 220 : 72));
 
         string label = combination == NoKey ? Language.Pick("нет", "none") : combination;
-        Theme.DrawText(g, label, Theme.StrongFont(16), Theme.Text, new RectangleF(0, 0, Width, Height - 1), StringAlignment.Center);
+        FormText.Draw(g, label, FormText.Emphasis, Theme.Text, new RectangleF(0, 0, Width, Height - 1), StringAlignment.Center);
     }
 }
 

@@ -26,6 +26,7 @@ class ChatWindow : BrowserWindow
     // Messages for the page that is still loading.
     readonly Queue<string> waiting = new Queue<string>();
     int questions;
+    int sleepRequest;
 
     public Action<PageReport> Reported;
 
@@ -179,22 +180,31 @@ class ChatWindow : BrowserWindow
             return;
         }
 
+        int request = ++sleepRequest;
         IsAsleep = true;
         try
         {
             Controller.IsVisible = false;
             Browser.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
             bool isSuspended = await Browser.TrySuspendAsync();
+            if (IsDisposed) return;
+            if (request != sleepRequest)
+            {
+                if (!IsAsleep && isSuspended) Browser.Resume();
+                return;
+            }
             Log.Write("page asleep=" + isSuspended);
-            if (IsAsleep && !IsDisposed)
+            IsAsleep = isSuspended;
+            if (IsAsleep)
             {
                 ForBrowserProcesses(x => ProcessTools.SetBackground(x, true));
-                Repeat.Once(MemoryDelayMs, ReleaseMemory);
+                Repeat.Once(MemoryDelayMs, () => { if (request == sleepRequest) ReleaseMemory(); });
             }
         }
         catch (Exception e)
         {
             // The next translation may wake the page before it falls asleep.
+            if (request == sleepRequest) IsAsleep = false;
             Log.Write("sleep: " + e.Message);
         }
     }
@@ -210,6 +220,7 @@ class ChatWindow : BrowserWindow
     // Shows the window behind the frozen frame, so the page wakes up while a word is being chosen.
     public void WakeBehindFrame(Rectangle place)
     {
+        ++sleepRequest;
         IsAsleep = false;
         if (Controller != null)
         {

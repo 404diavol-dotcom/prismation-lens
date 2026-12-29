@@ -79,15 +79,18 @@ abstract class BrowserWindow : Form
         var ids = environment.GetProcessInfos().Select(x => x.ProcessId).ToList();
         Threads.Start(() =>
         {
-            foreach (var process in Process.GetProcesses())
+            foreach (int id in ids)
             {
-                using (process)
+                try
                 {
-                    if (ids.Contains(process.Id))
+                    using (var process = Process.GetProcessById(id))
                     {
-                        action(process);
+                        if (process.ProcessName == "msedgewebview2") action(process);
                     }
                 }
+                catch (ArgumentException) { } // Already exited.
+                catch (InvalidOperationException) { }
+                catch (System.ComponentModel.Win32Exception) { }
             }
         });
     }

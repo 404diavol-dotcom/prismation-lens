@@ -29,9 +29,9 @@ partial class Overlay
 
     // Holding the card.
     Hold hold;
-    Point grabbedAt, dragTarget;
+    Point grabbedAt, dragTarget, drawnTarget;
     Rectangle grabbedCard;
-    bool isDragStepRunning, isSystemPointerHidden;
+    bool isSystemPointerHidden;
     readonly DragTimer dragTimer = new DragTimer();
 
     bool IsUserChoosing { get { return isChoosing || !translateButton.IsEmpty; } }
@@ -80,11 +80,25 @@ partial class Overlay
     {
         if (hold != Hold.None)
         {
-            Drag(e.Location, true);
+            dragTarget = e.Location;
+            StartFrames();
             return;
         }
 
         UpdateHoveredButtons(e.Location);
+        if (HasCard && card.Contains(e.Location))
+        {
+            int lx = e.X - card.X, ly = e.Y - card.Y;
+            if (glass.ImprintsEnabled)
+            {
+                glass.Slide(lx, ly, clock.ElapsedMilliseconds);
+            }
+            AimCardLight((lx - card.Width * 0.5f) / card.Width * 0.29f, (ly - card.Height * 0.5f) / card.Height * 0.29f);
+        }
+        else if (HasCard)
+        {
+            AimCardLight(0f, 0f);
+        }
         if (isChoosing)
         {
             pointer = e.Location;
@@ -140,8 +154,14 @@ partial class Overlay
                 CardButtonClicked();
             }
         }
-        else if (IsCardOpen)
+        else if (HasCard)
         {
+            if (glass.ImprintsEnabled)
+            {
+                glass.Touch(point.X - card.X, point.Y - card.Y, clock.ElapsedMilliseconds);
+                hadActiveImprint = true;
+                StartFrames();
+            }
             GrabCard(point);
         }
     }
@@ -201,11 +221,11 @@ partial class Overlay
         {
             return Cursors.Hand;
         }
-        if (!IsCardOpen || !card.Contains(point))
+        if (!HasCard || !card.Contains(point))
         {
             return Cursors.Default;
         }
-        return IsOnCorner(point) ? Cursors.SizeNWSE : Cursors.SizeAll;
+        return IsCardOpen && IsOnCorner(point) ? Cursors.SizeNWSE : Cursors.SizeAll;
     }
 
     // ----- choosing words -----
@@ -369,55 +389,26 @@ partial class Overlay
             StopGrowing();
             SetCard(growTo);
         }
-        hold = IsOnCorner(point) ? Hold.Size : Hold.Move;
+        hold = IsCardOpen && IsOnCorner(point) ? Hold.Size : Hold.Move;
         if (hold == Hold.Size)
         {
             StartResize();
         }
-        grabbedAt = dragTarget = point;
+        grabbedAt = drawnTarget = dragTarget = point;
         grabbedCard = card;
         dragTimer.Reset();
+        Capture = true;
         HideSystemPointer(true);
         HidePage();
         Invalidate(card);
     }
 
-    // New mouse positions may come while one step is being drawn: always take the latest one.
-    void Drag(Point target, bool waitForMonitor)
+    // Coalesce mouse reports and always apply the final position on release.
+    void DrawLatestDrag()
     {
-        dragTarget = target;
-        if (isDragStepRunning)
-        {
-            return;
-        }
-
-        isDragStepRunning = true;
-        try
-        {
-            Point done;
-            do
-            {
-                if (waitForMonitor)
-                {
-                    dragTarget = PointToClient(Cursor.Position);
-                }
-                done = dragTarget;
-                Rectangle place = DraggedPlace(done);
-                if (place != card)
-                {
-                    DrawDragStep(place);
-                    if (waitForMonitor)
-                    {
-                        Win32.DwmFlush();
-                    }
-                }
-            }
-            while (dragTarget != done);
-        }
-        finally
-        {
-            isDragStepRunning = false;
-        }
+        drawnTarget = dragTarget;
+        Rectangle place = DraggedPlace(drawnTarget);
+        if (place != card) DrawDragStep(place);
     }
 
     Rectangle DraggedPlace(Point point)
@@ -461,7 +452,8 @@ partial class Overlay
 
     void ReleaseCard(Point point)
     {
-        Drag(point, false);
+        dragTarget = point;
+        DrawLatestDrag();
         Point drawnPointer = PointerOnCard;
         hold = Hold.None;
         EndResize();
@@ -470,6 +462,7 @@ partial class Overlay
         anchorTop = card.Y;
         anchorBottom = card.Bottom;
         HideSystemPointer(false);
+        Capture = false;
         if (drawnPointer != point)
         {
             Cursor.Position = PointToScreen(drawnPointer);

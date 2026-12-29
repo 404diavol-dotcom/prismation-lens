@@ -7,6 +7,7 @@ using System.Windows.Forms;
 // A rounded window without a frame: a logo, language buttons, and dragging by any empty place.
 abstract class CardForm : Form
 {
+    static readonly string VersionLabel = typeof(CardForm).Assembly.GetName().Version.ToString(3);
     const int Composited = 0x02000000;
     const int LanguageButtonWidth = 92;
 
@@ -17,7 +18,7 @@ abstract class CardForm : Form
 
     protected bool IsDragged { get; private set; }
 
-    protected CardForm(int width, int height, int cornerDiameter)
+    protected CardForm(int width, int height, int cornerRadius)
     {
         BackColor = Theme.Panel;
         FormBorderStyle = FormBorderStyle.None;
@@ -26,10 +27,7 @@ abstract class CardForm : Form
         KeyPreview = true;
         Icon = AppInfo.LoadIcon(SystemInformation.IconSize);
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
-        using (var path = Theme.RoundPath(new RectangleF(-1, -1, width + 1, height + 1), cornerDiameter))
-        {
-            Region = new Region(path);
-        }
+        Region = Theme.GlassRegion(ClientSize, cornerRadius);
     }
 
     // Draws the window and its buttons at once, without flicker.
@@ -110,7 +108,10 @@ abstract class CardForm : Form
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         g.DrawImage(logo, logoPlace);
         var name = new RectangleF(logoPlace.Right + 12, logoPlace.Y, 260, 36);
-        Theme.DrawText(g, AppInfo.Name, Theme.StrongFont(20), Theme.Text, name, StringAlignment.Near);
+        FormText.Draw(g, AppInfo.Name, FormText.Brand, Theme.Text, name, StringAlignment.Near);
+        float versionLeft = name.Left + (float)Math.Ceiling(g.MeasureString(AppInfo.Name, FormText.Brand).Width) + 3;
+        FormText.Draw(g, VersionLabel, FormText.Link, FormText.Secondary,
+            new RectangleF(versionLeft, name.Top + 3, 54, name.Height), StringAlignment.Near);
     }
 
     protected static void PaintRainbow(Graphics g, Rectangle line)

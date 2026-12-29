@@ -7,7 +7,7 @@ using System.Drawing.Imaging;
 // and every frame is put together from its corners and middle, which costs almost nothing.
 class StretchyGlass : IDisposable
 {
-    const int GlassEdge = 30;
+    const int GlassEdge = 40; // Preserve the entire 36 px arc during resizing.
     const int ShadowEdge = 100;
 
     readonly Bitmap glass, shadow;

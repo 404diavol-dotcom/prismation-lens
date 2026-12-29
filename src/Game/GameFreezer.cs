@@ -18,7 +18,7 @@ static class GameFreezer
     static readonly HashSet<string> SystemPrograms = Words(
         "systemsettings taskmgr lockapp shellhost logonui consent explorer applicationframehost searchhost",
         "startmenuexperiencehost shellexperiencehost textinputhost dwm csrss winlogon",
-        "powershell pwsh cmd windowsterminal conhost code claude",
+        "powershell pwsh cmd windowsterminal conhost code claude codex chatgpt",
         "firefox chrome msedge brave opera browser",
         "steam steamwebhelper discord telegram whatsapp");
 

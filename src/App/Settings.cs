@@ -37,6 +37,7 @@ class Settings
     public string PauseMode { get { return Get("pause", "freeze").ToLowerInvariant(); } }
     public string OcrLanguage { get { return Get("ocr_language", "en-US"); } }
     public int GlassDensity { get { return Get("glass", 72); } }
+    public bool CursorImprint { get { return Get("cursor_imprint", "1") != "0"; } }
     public int FreezeDelayMs { get { return Math.Max(1, Get("freeze_delay_ms", 250)); } }
     public int CloseAfterMinutes { get { return Get("close_after_min", 10); } }
     public bool NoticeAccepted { get { return Get("notice_accepted", "") == "1"; } }

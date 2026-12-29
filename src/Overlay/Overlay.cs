@@ -40,12 +40,13 @@ partial class Overlay : Form
     Bitmap hintGlass;
     string drawnHint;
 
-    public Overlay(Bitmap frame, Rectangle screen, int density, Size cardSize)
+    public Overlay(Bitmap frame, Rectangle screen, int density, Size cardSize, bool cursorImprint = true)
     {
         this.density = density;
         CardSize = cardSize;
         Frame = frame;
-        glass = new Glass(frame);
+        glass = new Glass(frame) { ImprintsEnabled = cursorImprint };
+        glass.PrepareImprints();
         darkFrame = Darken(frame);
         links = new WordLinks(Invalidate);
 
@@ -60,6 +61,7 @@ partial class Overlay : Form
         Cursor = Cursors.Default;
 
         preparing.Tick += (sender, e) => AnimatePreparing();
+        frameTimer.Tick += (sender, e) => DrawFrame();
         settling.Tick += (sender, e) => FinishResizeStep();
     }
 
@@ -257,10 +259,12 @@ partial class Overlay : Form
         {
             StopGrowing();
             ForgetPagePictures();
+            frameTimer.Dispose();
             settling.Dispose();
             preparing.Dispose();
             Frame.Dispose();
             darkFrame.Dispose();
+            glass.Dispose();
             foreach (Bitmap picture in new[] { cardGlass, cardShadow, buttonGlass, hintGlass })
             {
                 if (picture != null)

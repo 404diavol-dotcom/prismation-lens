@@ -33,6 +33,8 @@ static class KeyHints
         List<Part> parts = Split(g, text, size);
         float x = box.X + (box.Width - parts.Sum(p => p.Width)) / 2;
         float middle = box.Y + box.Height / 2f;
+        using (var halo = new SolidBrush(Theme.Black(110)))
+        using (var shadow = new SolidBrush(Theme.Black(195)))
         using (var brush = new SolidBrush(Theme.Text))
         {
             foreach (Part part in parts)
@@ -40,12 +42,19 @@ static class KeyHints
                 if (part.IsKey)
                 {
                     float keyWidth = part.Width - KeyMargin;
-                    Theme.FillRound(g, new RectangleF(x, middle - 12, keyWidth, 24), 12, Theme.White(58));
-                    g.DrawString(part.Text, part.Font, brush, new RectangleF(x + KeyPadding, middle - 13, keyWidth, 26), Format);
+                    Theme.FillRound(g, new RectangleF(x, middle - 12, keyWidth, 24), 12, Theme.Black(95));
+                    Theme.OutlineRound(g, new RectangleF(x, middle - 12, keyWidth, 24), 12, Theme.White(75));
+                    var r = new RectangleF(x + KeyPadding, middle - 13, keyWidth, 26);
+                    g.DrawString(part.Text, part.Font, shadow, new RectangleF(r.X, r.Y + 1, r.Width, r.Height), Format);
+                    g.DrawString(part.Text, part.Font, brush, r, Format);
                 }
                 else
                 {
-                    g.DrawString(part.Text, part.Font, brush, new RectangleF(x, middle - 14, part.Width + 4, 28), Format);
+                    var r = new RectangleF(x, middle - 14, part.Width + 4, 28);
+                    g.DrawString(part.Text, part.Font, halo, new RectangleF(r.X - 1, r.Y, r.Width, r.Height), Format);
+                    g.DrawString(part.Text, part.Font, halo, new RectangleF(r.X + 1, r.Y, r.Width, r.Height), Format);
+                    g.DrawString(part.Text, part.Font, shadow, new RectangleF(r.X, r.Y + 1, r.Width, r.Height), Format);
+                    g.DrawString(part.Text, part.Font, brush, r, Format);
                 }
                 x += part.Width;
             }

@@ -30,9 +30,9 @@ static class Program
             Settings settings = Settings.Load();
             if (!isFirst)
             {
-                MessageBox.Show(Language.Pick(
+                using (var duplicate = new GlassMessage(Language.Pick(
                     "Prismation Lens уже запущена: значок возле часов.",
-                    "Prismation Lens is already running: see the icon near the clock."), AppInfo.Name);
+                    "Prismation Lens is already running: see the icon near the clock."), settings.GlassDensity, false)) duplicate.ShowDialog();
                 return;
             }
 
@@ -84,7 +84,7 @@ static class Program
                 return true;
 
             case "--settings 1":
-                Application.Run(new SettingsForm(Settings.Load()));
+                ShowSettings();
                 return true;
 
             case "--settings 2":
@@ -102,6 +102,27 @@ static class Program
 
             default:
                 return false;
+        }
+    }
+
+    static void ShowSettings()
+    {
+        bool openChat = false;
+        using (var form = new SettingsForm(Settings.Load()))
+        {
+            form.OpenChat = () => openChat = true;
+            Application.Run(form);
+        }
+        if (!openChat) return;
+        if (!BrowserWindow.IsInstalled)
+        {
+            MessageBox.Show(Language.Pick("Установите Microsoft WebView2 Runtime.",
+                "Install Microsoft WebView2 Runtime."), AppInfo.Name);
+            return;
+        }
+        using (var signIn = new SignInWindow(Settings.Load().ChatUrl))
+        {
+            Application.Run(signIn);
         }
     }
 

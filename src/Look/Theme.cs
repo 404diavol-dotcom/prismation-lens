@@ -8,10 +8,11 @@ using System.Drawing.Text;
 static class Theme
 {
     public static readonly Color Panel = Gray(26);
-    public static readonly Color Text = Gray(245);
-    public static readonly Color SoftText = Gray(188);
+    public static readonly Color Text = Gray(252);
+    public static readonly Color SoftText = Gray(224);
 
-    static readonly string TextFamily = FirstInstalled("Segoe UI Variable Text", "Segoe UI");
+    // Semibold text strokes stay crisp and legible over live refractive glass (matching Hybrid 6.7 game-mode typography).
+    static readonly string TextFamily = FirstInstalled("Segoe UI Semibold", "Segoe UI Variable Text Semibold", "Segoe UI");
     static readonly string StrongFamily = FirstInstalled("Segoe UI Variable Display Semib", "Segoe UI Semibold", "Segoe UI");
     static readonly Dictionary<float, Font> TextFonts = new Dictionary<float, Font>();
     static readonly Dictionary<float, Font> StrongFonts = new Dictionary<float, Font>();
@@ -66,7 +67,7 @@ static class Theme
         return font;
     }
 
-    static string FirstInstalled(params string[] families)
+    internal static string FirstInstalled(params string[] families)
     {
         foreach (string name in families)
         {
@@ -91,6 +92,27 @@ static class Theme
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+    }
+
+    // Keep every pixel touched by the arc. A Windows region is binary,
+    // so only the shader decides how much of a boundary pixel is glass.
+    public static Region GlassRegion(Size size, int radius)
+    {
+        int r = Math.Min(radius, Math.Min(size.Width, size.Height) / 2);
+        using (var path = new GraphicsPath(FillMode.Winding))
+        {
+            for (int y = 0; y < r; ++y)
+            {
+                int dy = r - y - 1;
+                int x = r - (int)Math.Ceiling(Math.Sqrt(r * r - dy * dy));
+                int width = size.Width - 2 * x;
+                path.AddRectangle(new Rectangle(x, y, width, 1));
+                path.AddRectangle(new Rectangle(x, size.Height - 1 - y, width, 1));
+            }
+            if (size.Height > 2 * r)
+                path.AddRectangle(new Rectangle(0, r, size.Width, size.Height - 2 * r));
+            return new Region(path);
+        }
     }
 
     public static GraphicsPath RoundPath(RectangleF box, float diameter)
@@ -144,19 +166,42 @@ static class Theme
         }
     }
 
-    // One line of text with a soft shadow: it stays readable on any glass.
+    // One line of text with a soft multi-layer dark halo + drop shadow: stays crisp on bright or dark glass.
     public static void DrawText(Graphics g, string text, Font font, Color color, RectangleF box, StringAlignment alignment)
     {
+        if (string.IsNullOrEmpty(text) || !g.IsVisible(RectangleF.Inflate(box, 3, 4))) return;
         using (var format = new StringFormat())
-        using (var shadow = new SolidBrush(Black(130)))
+        using (var halo = new SolidBrush(Black(105)))
+        using (var shadow = new SolidBrush(Black(195)))
         using (var brush = new SolidBrush(color))
         {
             format.Alignment = alignment;
             format.LineAlignment = StringAlignment.Center;
             format.Trimming = StringTrimming.EllipsisCharacter;
             format.FormatFlags = StringFormatFlags.NoWrap;
+            g.DrawString(text, font, halo, new RectangleF(box.X - 1, box.Y, box.Width, box.Height), format);
+            g.DrawString(text, font, halo, new RectangleF(box.X + 1, box.Y, box.Width, box.Height), format);
+            g.DrawString(text, font, halo, new RectangleF(box.X, box.Y - 1, box.Width, box.Height), format);
+            g.DrawString(text, font, halo, new RectangleF(box.X, box.Y + 2, box.Width, box.Height), format);
             g.DrawString(text, font, shadow, new RectangleF(box.X, box.Y + 1, box.Width, box.Height), format);
             g.DrawString(text, font, brush, box, format);
+        }
+    }
+
+    // Wrapped multi-line text with the same readable dark halo + drop shadow.
+    public static void DrawTextBlock(Graphics g, string text, Font font, Color color, RectangleF box)
+    {
+        if (string.IsNullOrEmpty(text) || !g.IsVisible(RectangleF.Inflate(box, 3, 4))) return;
+        using (var halo = new SolidBrush(Black(105)))
+        using (var shadow = new SolidBrush(Black(195)))
+        using (var brush = new SolidBrush(color))
+        {
+            g.DrawString(text, font, halo, new RectangleF(box.X - 1, box.Y, box.Width, box.Height));
+            g.DrawString(text, font, halo, new RectangleF(box.X + 1, box.Y, box.Width, box.Height));
+            g.DrawString(text, font, halo, new RectangleF(box.X, box.Y - 1, box.Width, box.Height));
+            g.DrawString(text, font, halo, new RectangleF(box.X, box.Y + 2, box.Width, box.Height));
+            g.DrawString(text, font, shadow, new RectangleF(box.X, box.Y + 1, box.Width, box.Height));
+            g.DrawString(text, font, brush, box);
         }
     }
 
