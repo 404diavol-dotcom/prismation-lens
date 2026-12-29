@@ -208,7 +208,7 @@ partial class Overlay
         }
         if (redrawCard && HasCard && !isGrowing && hold == Hold.None)
         {
-            Bitmap fresh = glass.Render(card, CornerRadius, Rim, density, cardGlass, now);
+            Bitmap fresh = glass.Render(card, CornerRadius, density, cardGlass, now);
             Replace(ref cardGlass, fresh);
             Rectangle damage = glass.Dirty;
             if (!damage.IsEmpty)

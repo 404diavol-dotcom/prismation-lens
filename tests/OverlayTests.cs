@@ -140,7 +140,7 @@ class OverlayTests
         var picture = (Bitmap)Field(overlay, "cardGlass");
         var glass = Field(overlay, "glass");
         var time = ((Stopwatch)Field(overlay, "clock")).ElapsedMilliseconds;
-        using (var expected = (Bitmap)Invoke(glass, "Render", card, 36d, 28d, 72, null, time))
+        using (var expected = (Bitmap)Invoke(glass, "Render", card, 36d, 72, null, time))
         {
             int changed = 0;
             for (int x = 0; x < card.Width; x += 3)
@@ -200,7 +200,7 @@ class OverlayTests
         field.SetValue(chat, Delegate.CreateDelegate(field.FieldType, overlay, "PagePointer"));
         string script = (string)Invoke(AppType("PageScript"), "ReadResource", "page.js");
         Script(browser, script.Replace("location.hostname !== 'gemini.google.com'", "location.protocol !== " + protocol));
-        Invoke(chat, "Ask", 7, "Local", "");
+        Invoke(chat, "Send", Invoke(AppType("ChatWindow"), "PrepareQuestion", 7, "Local", ""));
         Until(() => Script(browser, "document.documentElement.dataset.stage") == "\"preparing\"");
         Script(browser, @"document.body.innerHTML = '<span>Test answer</span>';
             const text = document.querySelector('span');
@@ -275,6 +275,8 @@ class OverlayTests
             Invoke(keeper, "Apply", Settings(1));
             Invoke(keeper, "CheckIdle");
             Check(Get(keeper, "Chat") == null, "lazy");
+            var idle = (Timer)Field(keeper, "idle");
+            Check(!idle.Enabled, "no browser timer before first request");
             var chat = (Form)Invoke(keeper, "StartTranslation", new Rectangle(-3000, -3000, 600, 600));
             Until(() => chat.IsDisposed || (bool)Get(chat, "IsLoaded"));
             Check(!chat.IsDisposed, "loaded");
@@ -284,14 +286,24 @@ class OverlayTests
             Invoke(keeper, "FinishTranslation");
             Wait(3500);
             Check((bool)Get(chat, "IsAsleep") && browser.IsSuspended && !ctl.IsVisible, "suspended");
+            Check(idle.Enabled && idle.Interval > 500000, "next wake is the idle deadline");
 
             Invoke(keeper, "StartTranslation", new Rectangle(-3000, -3000, 600, 600));
             Wait(200);
             Check(!browser.IsSuspended && ctl.IsVisible, "resumed");
+            Check(!idle.Enabled, "no idle checks during translation");
+            for (int i = 0; i < 3; i++)
+            {
+                Invoke(keeper, "FinishTranslation");
+                Invoke(keeper, "StartTranslation", new Rectangle(-3000, -3000, 600, 600));
+            }
+            Wait(350);
+            Check(!browser.IsSuspended && ctl.IsVisible && !idle.Enabled, "rapid reopen");
             Invoke(keeper, "FinishTranslation");
             Wait(100);
             Invoke(keeper, "Apply", Settings(0));
             Check(chat.IsDisposed && Get(keeper, "Chat") == null, "unloaded on mode change");
+            Check(!idle.Enabled, "no browser timer after unloading");
             Invoke(keeper, "Apply", Settings(2));
             AppType("GeminiKeeper").GetField("nextLoadAt", flags).SetValue(keeper, DateTime.Now.AddSeconds(-10));
             using (var signIn = (Form)InvokeNewSignIn())
@@ -301,7 +313,7 @@ class OverlayTests
                 Check(Get(keeper, "Chat") == null, "no duplicate while signing in");
                 Wait(750);
             }
-            Invoke(keeper, "Close");
+            Invoke(keeper, "Dispose");
             Wait(750);
             return 0;
         }

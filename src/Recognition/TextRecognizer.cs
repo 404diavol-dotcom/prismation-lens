@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Imaging;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,34 +13,27 @@ class TextRecognizer
     const float WidestReread = 9000f;
 
     readonly string language;
-    readonly Func<bool> isNeeded;
-    readonly SemaphoreSlim lanes;
+    readonly ParallelOptions work;
     readonly Vocabulary vocabulary = new Vocabulary();
 
-    // Recognition stops as soon as it is no longer needed: the game needs the processor.
-    public TextRecognizer(string language, int threads, Func<bool> isNeeded)
+    public TextRecognizer(string language, int workers, CancellationToken cancellation)
     {
         this.language = language;
-        this.isNeeded = isNeeded;
-        lanes = new SemaphoreSlim(threads);
+        work = new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = cancellation };
     }
 
     public List<Word> Read(Bitmap frame)
     {
-        var whole = new Rectangle(Point.Empty, frame.Size);
-        var filters = new PixelFilters(frame);
-        StopIfCancelled();
-
-        using (var plain = frame.Clone(whole, PixelFormat.Format32bppRgb))
-        using (var bright = filters.BrightLetters())
-        using (var dark = filters.DarkLetters())
-        using (var white = filters.WhiteLetters())
+        work.CancellationToken.ThrowIfCancellationRequested();
+        using (var filters = new PixelFilters(frame, work))
         {
-            var passes = ReadWholeAndInBands(plain, bright, dark, white);
+            var passes = ReadFrame(frame, filters);
+            work.CancellationToken.ThrowIfCancellationRequested();
             vocabulary.LearnNames(passes);
 
             var rows = passes.SelectMany(x => x).ToList();
-            rows.AddRange(ReadDoubtfulLarger(Best(rows), plain, bright, white));
+            rows.AddRange(Reread(Best(rows), frame, filters));
+            work.CancellationToken.ThrowIfCancellationRequested();
 
             var best = Best(Best(rows).Select(x => x.Score > 0 ? Repair(x, rows) : x));
             best.ForEach(x => JoinTornCapitals(x.Words));
@@ -49,89 +41,46 @@ class TextRecognizer
         }
     }
 
-    // ----- passes -----
-
-    List<List<TextRow>> ReadWholeAndInBands(Bitmap plain, Bitmap bright, Bitmap dark, Bitmap white)
+    List<List<TextRow>> ReadFrame(Bitmap frame, PixelFilters filters)
     {
-        var whole = new Rectangle(Point.Empty, plain.Size);
+        var batch = new OcrBatch(language, vocabulary, work);
+        var whole = new Rectangle(Point.Empty, frame.Size);
         float scale = whole.Width <= 2560 ? 2f : 1f;
-        var tasks = new List<Task<List<TextRow>>>
-        {
-            Start(plain, whole, scale, false),
-            Start(bright, whole, scale, true),
-            Start(dark, whole, scale, true),
-            Start(white, whole, scale, true)
-        };
+        batch.Add(frame, whole, scale, isGray: false);
+        batch.Add(filters.Bright, whole, scale);
+        batch.Add(filters.Dark, whole, scale);
+        batch.Add(filters.White, whole, scale);
 
-        int bandHeight = whole.Height * 2 / 5;
+        int bandHeight = Math.Max(1, whole.Height * 2 / 5);
         for (int i = 0; i < 3; i++)
         {
             var band = new Rectangle(0, (whole.Height - bandHeight) * i / 2, whole.Width, bandHeight);
-            tasks.Add(Start(bright, band, scale * 1.25f, true));
-            tasks.Add(Start(white, band, scale * 1.25f, true));
+            batch.Add(filters.Bright, band, scale * 1.25f);
+            batch.Add(filters.White, band, scale * 1.25f);
         }
-        return WaitFor(tasks);
+        return batch.Read();
     }
 
-    // The largest rows go first, those with strange words count three times.
-    IEnumerable<TextRow> ReadDoubtfulLarger(List<TextRow> rows, Bitmap plain, Bitmap bright, Bitmap white)
+    IEnumerable<TextRow> Reread(List<TextRow> rows, Bitmap frame, PixelFilters filters)
     {
         var chosen = rows
             .Where(x => x.Box.Height >= 8 && x.Box.Width >= 30 && x.Words.Any(IsLongAndValid))
             .OrderByDescending(x => x.Box.Width * x.Box.Height * (HasStrangeWord(x) ? 3 : 1))
-            .Take(RowsToReread)
-            .ToList();
+            .Take(RowsToReread);
 
-        var whole = new Rectangle(Point.Empty, plain.Size);
-        var tasks = new List<Task<List<TextRow>>>();
+        var whole = new Rectangle(Point.Empty, frame.Size);
+        var batch = new OcrBatch(language, vocabulary, work);
         foreach (var row in chosen)
         {
             var around = Rectangle.Inflate(row.Box, row.Box.Height * 12, row.Box.Height * 2 / 3);
             var area = Rectangle.Intersect(around, whole);
+            if (area.Width <= 0 || area.Height <= 0) continue;
             float scale = Math.Min(3f, WidestReread / area.Width);
-            tasks.Add(Start(plain, area, scale, false));
-            tasks.Add(Start(bright, area, scale, true));
-            tasks.Add(Start(white, area, scale, true));
+            batch.Add(frame, area, scale, isGray: false);
+            batch.Add(filters.Bright, area, scale);
+            batch.Add(filters.White, area, scale);
         }
-        return WaitFor(tasks).SelectMany(x => x);
-    }
-
-    Task<List<TextRow>> Start(Bitmap picture, Rectangle area, float scale, bool isGray)
-    {
-        // A bitmap cannot be shared between threads, so every pass gets its own piece.
-        Bitmap piece = picture.Clone(area, picture.PixelFormat);
-        return Task.Run(() =>
-        {
-            using (piece)
-            {
-                lanes.Wait();
-                try
-                {
-                    StopIfCancelled();
-                    var lines = WindowsOcr.Read(piece, scale, language, isGray, StopIfCancelled);
-                    lines.SelectMany(x => x).ToList().ForEach(x => x.Box.Offset(area.Location));
-                    return lines.Select(x => new TextRow(x, vocabulary)).ToList();
-                }
-                finally
-                {
-                    lanes.Release();
-                }
-            }
-        });
-    }
-
-    static List<List<TextRow>> WaitFor(List<Task<List<TextRow>>> tasks)
-    {
-        Task.WaitAll(tasks.ToArray());
-        return tasks.Select(x => x.Result).ToList();
-    }
-
-    void StopIfCancelled()
-    {
-        if (!isNeeded())
-        {
-            throw new OperationCanceledException();
-        }
+        return batch.Read().SelectMany(x => x);
     }
 
     // ----- choosing the best reading -----

@@ -12,7 +12,7 @@ partial class TranslationSession
     readonly AnswerLinks answerLinks = new AnswerLinks();
 
     // The last question. Reports about the previous ones no longer matter.
-    int question;
+    volatile int question;
     List<Phrase> phrases;
     AnswerHeight answerHeight;
     bool isAnswerShown, isAnswerWritten;
@@ -56,26 +56,33 @@ partial class TranslationSession
     {
         Threads.Start(() =>
         {
-            string png;
+            string message;
             using (picture)
             using (var stream = new MemoryStream())
             {
+                if (isOver || number != question) return;
                 picture.Save(stream, ImageFormat.Png);
-                png = Convert.ToBase64String(stream.GetBuffer(), 0, (int)stream.Length);
+                if (isOver || number != question) return;
+                string png = Convert.ToBase64String(stream.GetBuffer(), 0, (int)stream.Length);
+                message = ChatWindow.PrepareQuestion(number, text, png);
             }
             OnWindowThread(() =>
             {
                 if (number == question && !chat.IsDisposed)
                 {
-                    chat.Ask(number, text, png);
+                    chat.Send(message);
                 }
             });
-        }, e => OnWindowThread(() => ShowFailure(Language.Pick("Что-то пошло не так", "Something went wrong"), e.Message)));
+        }, e => OnWindowThread(() =>
+        {
+            if (number == question)
+                ShowFailure(Language.Pick("Что-то пошло не так", "Something went wrong"), e.Message);
+        }));
     }
 
     Bitmap FrameWithMarks()
     {
-        var picture = new Bitmap(overlay.Frame);
+        var picture = (Bitmap)overlay.Frame.Clone();
         using (var g = Graphics.FromImage(picture))
         using (var pen = new Pen(Color.Red, 3))
         {

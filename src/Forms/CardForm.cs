@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 // A rounded window without a frame: a logo, language buttons, and dragging by any empty place.
-abstract class CardForm : Form
+abstract partial class CardForm : Form
 {
     static readonly string VersionLabel = typeof(CardForm).Assembly.GetName().Version.ToString(3);
     const int Composited = 0x02000000;
@@ -144,7 +144,8 @@ abstract class CardForm : Form
         base.OnMouseMove(e);
         if (IsDragged)
         {
-            Location = new Point(Cursor.Position.X - grabbedAt.X, Cursor.Position.Y - grabbedAt.Y);
+            Point cursor = Cursor.Position;
+            Location = new Point(cursor.X - grabbedAt.X, cursor.Y - grabbedAt.Y);
             OnDragged();
         }
     }
@@ -168,6 +169,7 @@ abstract class CardForm : Form
     {
         if (disposing)
         {
+            DisposeGlass();
             logo.Dispose();
         }
         base.Dispose(disposing);

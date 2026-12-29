@@ -67,19 +67,38 @@ class CardWindow
             return null;
         }
 
-        using (var picture = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppRgb))
+        var picture = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppPArgb);
+        try
         {
             if (!PrintTo(picture))
             {
+                picture.Dispose();
                 return null;
             }
-            byte[] pixels = Pixels.Read(picture);
-            for (int i = 0; i < pixels.Length; i += 4)
-            {
-                pixels[i + 3] = Math.Max(pixels[i], Math.Max(pixels[i + 1], pixels[i + 2]));
-            }
-            return Pixels.ToBitmap(pixels, area.Width, area.Height, PixelFormat.Format32bppPArgb);
+            RestoreAlpha(picture);
+            return picture;
         }
+        catch
+        {
+            picture.Dispose();
+            throw;
+        }
+    }
+
+    static unsafe void RestoreAlpha(Bitmap picture)
+    {
+        var bounds = new Rectangle(Point.Empty, picture.Size);
+        var data = picture.LockBits(bounds, ImageLockMode.ReadWrite, picture.PixelFormat);
+        try
+        {
+            for (int y = 0; y < bounds.Height; y++)
+            {
+                byte* pixel = (byte*)data.Scan0 + y * data.Stride;
+                for (int x = 0; x < bounds.Width; x++, pixel += 4)
+                    pixel[3] = Math.Max(pixel[0], Math.Max(pixel[1], pixel[2]));
+            }
+        }
+        finally { picture.UnlockBits(data); }
     }
 
     bool PrintTo(Bitmap picture)

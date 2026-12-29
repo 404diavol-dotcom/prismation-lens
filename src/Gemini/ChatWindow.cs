@@ -45,6 +45,7 @@ class ChatWindow : BrowserWindow
 
     public bool IsLoaded { get; private set; }
     public bool IsAsleep { get; private set; }
+    public bool IsSuspending { get; private set; }
 
     // Without a chat of the user's own the rules go with every question.
     public bool HasOwnChat { get { return !url.TrimEnd('/').EndsWith("/app"); } }
@@ -117,7 +118,8 @@ class ChatWindow : BrowserWindow
     // A card has opened: it must not show the answers that are already on the page.
     public void StartCard()
     {
-        Send(new { type = "open" });
+        waiting.Clear();
+        Send(Json.Serialize(new { type = "open" }));
     }
 
     // Returns the number of the question, it comes back in every report about it.
@@ -126,14 +128,15 @@ class ChatWindow : BrowserWindow
         return ++questions;
     }
 
-    public void Ask(int question, string text, string pngAsBase64)
+    // Serialize the screenshot on the encoding worker, outside the WebView2 thread.
+    public static string PrepareQuestion(int question, string text, string pngAsBase64)
     {
-        Send(new { type = "ask", question, text, image = pngAsBase64 });
+        var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        return serializer.Serialize(new { type = "ask", question, text, image = pngAsBase64 });
     }
 
-    void Send(object message)
+    public void Send(string json)
     {
-        string json = Json.Serialize(message);
         if (IsLoaded)
         {
             Browser.PostWebMessageAsJson(json);
@@ -173,6 +176,8 @@ class ChatWindow : BrowserWindow
     // A sleeping page runs no scripts, and its memory goes back to the game.
     public async void Sleep()
     {
+        if (IsSuspending || IsAsleep) return;
+        waiting.Clear();
         Win32.ShowWindowAsync(Handle, Win32.Show.Hide);
         if (Controller == null)
         {
@@ -181,7 +186,7 @@ class ChatWindow : BrowserWindow
         }
 
         int request = ++sleepRequest;
-        IsAsleep = true;
+        IsSuspending = true;
         try
         {
             Controller.IsVisible = false;
@@ -207,6 +212,10 @@ class ChatWindow : BrowserWindow
             if (request == sleepRequest) IsAsleep = false;
             Log.Write("sleep: " + e.Message);
         }
+        finally
+        {
+            if (request == sleepRequest) IsSuspending = false;
+        }
     }
 
     void ReleaseMemory()
@@ -221,6 +230,7 @@ class ChatWindow : BrowserWindow
     public void WakeBehindFrame(Rectangle place)
     {
         ++sleepRequest;
+        IsSuspending = false;
         IsAsleep = false;
         if (Controller != null)
         {

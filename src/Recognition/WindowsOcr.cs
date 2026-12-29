@@ -1,39 +1,51 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
 using Windows.Foundation;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
-using Windows.Storage.Streams;
 using OcrLanguage = Windows.Globalization.Language;
 
 // One pass of the text recognition built into Windows.
-static class WindowsOcr
+sealed class WindowsOcr
 {
-    // Returns lines of words. Enlarging helps with small text.
-    public static List<List<Word>> Read(Bitmap picture, float scale, string language, bool isGray, Action stopIfCancelled)
-    {
-        var engine = CreateEngine(language);
-        int width = (int)(picture.Width * scale);
-        int height = (int)(picture.Height * scale);
-        byte[] pixels = Enlarge(picture, width, height, isGray);
+    readonly OcrEngine engine;
 
-        var writer = new DataWriter();
-        writer.WriteBytes(pixels);
+    public WindowsOcr(string language)
+    {
+        engine = CreateEngine(language);
+    }
+
+    public List<List<Word>> Read(Bitmap picture, float scale, bool isGray, CancellationToken cancellation)
+    {
+        scale = Math.Min(scale, OcrEngine.MaxImageDimension / (float)Math.Max(picture.Width, picture.Height));
+        int width = Math.Max(1, (int)(picture.Width * scale));
+        int height = Math.Max(1, (int)(picture.Height * scale));
         var format = isGray ? BitmapPixelFormat.Gray8 : BitmapPixelFormat.Bgra8;
-        using (var input = SoftwareBitmap.CreateCopyFromBuffer(writer.DetachBuffer(), format, width, height))
+        using (var input = new SoftwareBitmap(format, width, height, BitmapAlphaMode.Ignore))
         {
-            var result = Wait(engine.RecognizeAsync(input), stopIfCancelled);
+            OcrImage.Fill(input, picture, cancellation);
+            cancellation.ThrowIfCancellationRequested();
+            var result = WaitForResult(engine.RecognizeAsync(input), cancellation);
             var turn = new Turn(result.TextAngle ?? 0, width, height);
             return result.Lines
                 .Select(line => line.Words.Select(x => ToWord(x, turn, scale)).ToList())
                 .Where(words => words.Count > 0)
                 .ToList();
+        }
+    }
+
+    // Keep the bitmap alive until Windows acknowledges completion or cancellation.
+    static OcrResult WaitForResult(IAsyncOperation<OcrResult> operation, CancellationToken cancellation)
+    {
+        using (var done = new ManualResetEvent(false))
+        {
+            operation.Completed = (sender, status) => done.Set();
+            using (cancellation.Register(operation.Cancel)) done.WaitOne();
+            cancellation.ThrowIfCancellationRequested();
+            return operation.GetResults();
         }
     }
 
@@ -54,67 +66,6 @@ static class WindowsOcr
                 "Windows has no English. Add it in Settings → Time & language → Language"));
         }
         return engine;
-    }
-
-    static byte[] Enlarge(Bitmap picture, int width, int height, bool isGray)
-    {
-        using (var large = new Bitmap(width, height, PixelFormat.Format32bppRgb))
-        {
-            using (var g = Graphics.FromImage(large))
-            {
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.DrawImage(picture, new Rectangle(0, 0, width, height), new Rectangle(0, 0, picture.Width, picture.Height), GraphicsUnit.Pixel);
-            }
-            return isGray ? ReadGray(large) : ReadOpaque(large);
-        }
-    }
-
-    static byte[] ReadOpaque(Bitmap picture)
-    {
-        byte[] pixels = Pixels.Read(picture);
-        for (int alpha = 3; alpha < pixels.Length; alpha += 4)
-        {
-            pixels[alpha] = 255;
-        }
-        return pixels;
-    }
-
-    // One byte per pixel is enough for a black and white picture: four times less memory.
-    static byte[] ReadGray(Bitmap picture)
-    {
-        int width = picture.Width;
-        int height = picture.Height;
-        var pixels = new byte[width * height];
-        var row = new byte[width * 4];
-        var data = picture.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadOnly, picture.PixelFormat);
-        for (int y = 0; y < height; y++)
-        {
-            Marshal.Copy(data.Scan0 + y * data.Stride, row, 0, row.Length);
-            for (int x = 0; x < width; x++)
-            {
-                pixels[y * width + x] = row[x * 4];
-            }
-        }
-        picture.UnlockBits(data);
-        return pixels;
-    }
-
-    static OcrResult Wait(IAsyncOperation<OcrResult> operation, Action stopIfCancelled)
-    {
-        while (operation.Status == AsyncStatus.Started)
-        {
-            Thread.Sleep(3);
-            try
-            {
-                stopIfCancelled();
-            }
-            catch (OperationCanceledException)
-            {
-                operation.Cancel();
-                throw;
-            }
-        }
-        return operation.GetResults();
     }
 
     static Word ToWord(OcrWord word, Turn turn, float scale)

@@ -39,13 +39,15 @@ static class SpellChecker
         }
         try
         {
-            IntPtr error;
-            bool hasNoErrors = Checker.Value.Check(word).Next(out error) != 0;
-            if (error != IntPtr.Zero)
+            var errors = Checker.Value.Check(word);
+            try
             {
-                Marshal.Release(error);
+                IntPtr error;
+                bool hasNoErrors = errors.Next(out error) != 0;
+                if (error != IntPtr.Zero) Marshal.Release(error);
+                return hasNoErrors;
             }
-            return hasNoErrors;
+            finally { Marshal.ReleaseComObject(errors); }
         }
         catch (Exception)
         {

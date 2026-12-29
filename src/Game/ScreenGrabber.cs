@@ -34,11 +34,17 @@ static class ScreenGrabber
     public static Bitmap CopyFromScreen(Rectangle area)
     {
         var picture = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppRgb);
-        using (var g = Graphics.FromImage(picture))
+        try
         {
-            g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+            using (var g = Graphics.FromImage(picture))
+                g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+            return picture;
         }
-        return picture;
+        catch
+        {
+            picture.Dispose();
+            throw;
+        }
     }
 
     static Bitmap Try(string name, Func<Bitmap> grab)

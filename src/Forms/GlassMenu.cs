@@ -82,7 +82,7 @@ sealed class GlassMenu : ContextMenuStrip
             {
                 var area = new Rectangle(PointToScreen(Point.Empty), ClientSize);
                 area.Offset(-sampled.X, -sampled.Y);
-                Pane = glass.Render(area, GlassRadius, 16, Density);
+                Pane = glass.Render(area, GlassRadius, Density);
             }
         }
         catch (System.Exception ex) { Log.Write("menu glass: " + ex.Message); }

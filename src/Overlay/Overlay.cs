@@ -216,7 +216,7 @@ partial class Overlay : Form
             {
                 hintGlass.Dispose();
             }
-            hintGlass = glass.Render(hintBox, 23, 16, 72);
+            hintGlass = glass.Render(hintBox, 23, 72);
         }
         Shadow.Paint(g, hintBox, 23);
         g.DrawImageUnscaled(hintGlass, hintBox.Location);

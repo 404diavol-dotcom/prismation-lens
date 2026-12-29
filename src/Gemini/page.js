@@ -45,6 +45,7 @@
 
   // idle -> preparing -> ready -> waiting -> answering
   let stage = 'idle';
+  let waitingTimer;
   let question = 0;
   let sentAt = 0;
   let endedAt = 0;
@@ -112,6 +113,8 @@
   });
 
   function setStage(next) {
+    clearInterval(waitingTimer);
+    if (next === 'waiting') waitingTimer = setInterval(look, 1000);
     stage = next;
     document.documentElement.dataset.stage = stage;
   }
@@ -408,7 +411,6 @@
     });
     window.addEventListener('scroll', onPageChange, true);
     window.addEventListener('resize', onPageChange);
-    setInterval(() => stage === 'waiting' && look(), 1000);
     report('loaded');
   });
 })();

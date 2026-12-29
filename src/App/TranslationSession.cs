@@ -2,19 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.Linq;
-using System.Runtime;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
-// One translation: from the pressed key to the return to the game.
-//
-//   TranslationSession.cs            the frozen frame: start, recognition, finish
-//   TranslationSession.Question.cs   questions to Gemini and their answers
+// Owns the captured frame and the lifetime of one translation.
 partial class TranslationSession
 {
-    const int ThreadsWhilePaused = 4;
-    const int ThreadsWhilePlaying = 2;
+    // Recognition can begin before a requested pause takes effect.
+    const int OcrWorkers = 2;
 
     static readonly Size UsualCardSize = new Size(460, 440);
 
@@ -30,10 +26,8 @@ partial class TranslationSession
     readonly string pauseMode;
     readonly Stopwatch sinceStart = Stopwatch.StartNew();
     readonly object freezing = new object();
+    CancellationTokenSource recognition;
     volatile bool isOver;
-
-    // Another translation may start before the memory of the previous one is given back.
-    static volatile bool isScreenCovered;
 
     // The user wants to leave: by the cross, or by the button of the card that opens the chat.
     public Action CloseRequested, OpenChatRequested;
@@ -93,23 +87,18 @@ partial class TranslationSession
 
     public void Start()
     {
-        ProcessTools.SetOwnPriority(pauseMode == "none" ? ProcessPriorityClass.BelowNormal : ProcessPriorityClass.Normal);
-        isScreenCovered = true;
+        ProcessTools.SetOwnPriority(ProcessPriorityClass.BelowNormal);
         overlay.Show();
         WindowTools.Activate(overlay.Handle);
         overlay.Update();
         OpenChat();
 
-        bool isPaused = false;
-        if (pauseMode == "freeze")
-        {
-            isPaused = TryToFreeze();
-        }
-        else
+        bool willPause = pauseMode == "freeze" && TryToFreeze();
+        if (!willPause)
         {
             HoldKeyboard();
         }
-        Recognize(isPaused ? ThreadsWhilePaused : ThreadsWhilePlaying);
+        Recognize();
     }
 
     // The page wakes up or loads while the user is choosing a word.
@@ -149,6 +138,7 @@ partial class TranslationSession
                 return;
             }
             isFrozen = GameFreezer.Freeze(gameId);
+            if (isFrozen) ProcessTools.SetOwnPriority(ProcessPriorityClass.Normal);
         }
         Log.Write("freeze after ms=" + sinceStart.ElapsedMilliseconds);
         if (!isFrozen)
@@ -178,35 +168,41 @@ partial class TranslationSession
         });
     }
 
-    void Recognize(int threads)
+    async void Recognize()
     {
-        var frame = new Bitmap(overlay.Frame);
-        ThreadPool.QueueUserWorkItem(unused =>
+        var time = Stopwatch.StartNew();
+        var words = new List<Word>();
+        string error = null;
+        recognition = new CancellationTokenSource();
+        var token = recognition.Token;
+        try
         {
-            var time = Stopwatch.StartNew();
-            var words = new List<Word>();
-            string error = null;
-            try
+            // The window may close while Windows is reading the frame.
+            using (var frame = (Bitmap)overlay.Frame.Clone())
             {
-                using (frame)
-                {
-                    words = new TextRecognizer(settings.OcrLanguage, threads, () => !isOver).Read(frame);
-                }
+                var reader = new TextRecognizer(settings.OcrLanguage, OcrWorkers, token);
+                words = await Task.Run(() => reader.Read(frame), token);
             }
-            catch (Exception e)
-            {
-                if (isOver)
-                {
-                    Log.Write("ocr cancelled ms=" + time.ElapsedMilliseconds);
-                    return;
-                }
-                error = Language.Pick("Ошибка распознавания: ", "Recognition error: ") + e.Message;
-                Log.Write(e.ToString());
-            }
-            Log.Write("ocr words=" + words.Count + " ms=" + time.ElapsedMilliseconds);
-            OnWindowThread(() => overlay.SetWords(words, error));
-            GC.Collect();
-        });
+        }
+        catch (OperationCanceledException)
+        {
+            Log.Write("ocr cancelled ms=" + time.ElapsedMilliseconds);
+            return;
+        }
+        catch (Exception e)
+        {
+            if (isOver) return;
+            error = Language.Pick("Ошибка распознавания: ", "Recognition error: ") + e.Message;
+            Log.Write(e.ToString());
+        }
+        finally
+        {
+            recognition.Dispose();
+            recognition = null;
+        }
+        if (isOver) return;
+        Log.Write("ocr words=" + words.Count + " ms=" + time.ElapsedMilliseconds);
+        overlay.SetWords(words, error);
     }
 
     // ----- finish -----
@@ -214,6 +210,11 @@ partial class TranslationSession
     public void Finish()
     {
         isOver = true;
+        if (recognition != null)
+        {
+            try { recognition.Cancel(); }
+            catch (AggregateException error) { Log.Write(error.Message); }
+        }
         gemini.FinishTranslation();
         if (overlay.IsCardSizeChanged)
         {
@@ -229,8 +230,6 @@ partial class TranslationSession
         WindowTools.Activate(game);
         overlay.Close();
         overlay.Dispose();
-        isScreenCovered = false;
-        ThreadPool.QueueUserWorkItem(unused => ReturnMemory());
 
         if (IsGame)
         {
@@ -251,27 +250,10 @@ partial class TranslationSession
         }
     }
 
-    // The frame and the glass take hundreds of megabytes: give them back to the game.
-    static void ReturnMemory()
-    {
-        Thread.Sleep(2500);
-        if (isScreenCovered)
-        {
-            return;
-        }
-        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        using (var self = Process.GetCurrentProcess())
-        {
-            ProcessTools.ReleaseMemory(self);
-        }
-    }
-
     // Nothing may touch the overlay after the session is over.
     void OnWindowThread(Action action)
     {
+        if (isOver || !owner.IsHandleCreated) return;
         owner.BeginInvoke((Action)(() =>
         {
             if (!isOver)

@@ -10,6 +10,10 @@ try {
     # Select portable mode before any static settings field is initialized.
     New-Item -ItemType File settings.txt, test-only.marker | Out-Null
     $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+    & $compiler /nologo /platform:x64 /optimize+ /out:RecognitionTests.exe "$PSScriptRoot\RecognitionTests.cs"
+    if ($LASTEXITCODE) { throw "OCR test compilation failed" }
+    & .\RecognitionTests.exe
+    if ($LASTEXITCODE) { throw "OCR tests failed" }
     & $compiler /nologo /platform:x64 /r:Microsoft.Web.WebView2.Core.dll /out:OverlayTests.exe "$PSScriptRoot\OverlayTests.cs"
     if ($LASTEXITCODE) { throw "Test compilation failed" }
     & .\OverlayTests.exe

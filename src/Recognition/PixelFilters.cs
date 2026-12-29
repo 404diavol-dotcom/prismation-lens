@@ -3,140 +3,133 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.Threading.Tasks;
 
-// Turns a game frame into black letters on white paper, which Windows reads much better.
-class PixelFilters
+// Keep one byte per pixel for each OCR filter.
+sealed class PixelFilters : IDisposable
 {
     const int ColumnsPerTask = 64;
 
     readonly int width, height;
-    readonly byte[] pixels;
-    readonly byte[] brightness;
-    readonly byte[] withoutBrightStrokes;
-    readonly byte[] withoutDarkStrokes;
+    readonly ParallelOptions work;
 
-    public PixelFilters(Bitmap frame)
+    public readonly Bitmap Bright, Dark, White;
+
+    public PixelFilters(Bitmap frame, ParallelOptions work)
     {
+        this.work = work;
         width = frame.Width;
         height = frame.Height;
-        pixels = Pixels.Read(frame);
-        brightness = BrightestChannel();
+        int count = checked(width * height);
+        var highest = new byte[count];
+        var lowest = new byte[count];
+        ReadChannels(frame, highest, lowest);
 
-        // Strokes thinner than this window are letters, everything wider is the scene.
         int radius = Math.Max(4, height / 200);
-        withoutBrightStrokes = Widen(Shrink(brightness, radius), radius);
-        withoutDarkStrokes = Shrink(Widen(brightness, radius), radius);
+        var rows = new byte[count];
+        var intermediate = new byte[count];
+        var background = new byte[count];
+        try
+        {
+            // Opening removes bright strokes. Closing removes dark strokes.
+            Filter(highest, rows, intermediate, radius, true);
+            Filter(intermediate, rows, background, radius, false);
+            Bright = Draw(i => (highest[i] - background[i]) * Limit(highest[i] - 100, 80) / 50);
+            White = Draw(i => Limit((lowest[i] - 130) * 3, 255) * Math.Min(60, highest[i] - background[i]) / 60);
+
+            Filter(highest, rows, intermediate, radius, false);
+            Filter(intermediate, rows, background, radius, true);
+            Dark = Draw(i => (background[i] - highest[i]) * Limit(170 - highest[i], 80) / 50);
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
-    public Bitmap BrightLetters()
+    unsafe void ReadChannels(Bitmap frame, byte[] highest, byte[] lowest)
     {
-        return Draw(i =>
+        var bounds = new Rectangle(Point.Empty, frame.Size);
+        var data = frame.LockBits(bounds, ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+        try
         {
-            int contrast = brightness[i] - withoutBrightStrokes[i];
-            return contrast * Limit(brightness[i] - 100, 80) / 50;
-        });
-    }
-
-    public Bitmap DarkLetters()
-    {
-        return Draw(i =>
-        {
-            int contrast = withoutDarkStrokes[i] - brightness[i];
-            return contrast * Limit(170 - brightness[i], 80) / 50;
-        });
-    }
-
-    // Stricter than BrightLetters: leaves and glare almost disappear.
-    public Bitmap WhiteLetters()
-    {
-        return Draw(i =>
-        {
-            int darkestChannel = Math.Min(pixels[i * 4], Math.Min(pixels[i * 4 + 1], pixels[i * 4 + 2]));
-            int contrast = Math.Min(60, brightness[i] - withoutBrightStrokes[i]);
-            return Math.Min(255, Math.Max(0, darkestChannel - 130) * 3) * contrast / 60;
-        });
-    }
-
-    // The ink function gets the index of a pixel and returns how black it should be.
-    Bitmap Draw(Func<int, int> ink)
-    {
-        var paper = new byte[width * height * 4];
-        Parallel.For(0, height, y =>
-        {
-            for (int i = y * width; i < (y + 1) * width; i++)
+            Parallel.For(0, height, work, y =>
             {
-                byte shade = (byte)(255 - Math.Min(255, ink(i)));
-                paper[i * 4] = shade;
-                paper[i * 4 + 1] = shade;
-                paper[i * 4 + 2] = shade;
-                paper[i * 4 + 3] = 255;
-            }
-        });
-        return Pixels.ToBitmap(paper, width, height, PixelFormat.Format32bppRgb);
+                byte* pixel = (byte*)data.Scan0 + y * data.Stride;
+                for (int i = y * width; i < (y + 1) * width; i++, pixel += 4)
+                {
+                    highest[i] = Math.Max(pixel[0], Math.Max(pixel[1], pixel[2]));
+                    lowest[i] = Math.Min(pixel[0], Math.Min(pixel[1], pixel[2]));
+                }
+            });
+        }
+        finally { frame.UnlockBits(data); }
     }
 
-    byte[] BrightestChannel()
+    unsafe Bitmap Draw(Func<int, int> ink)
     {
-        var result = new byte[width * height];
-        Parallel.For(0, height, y =>
+        var paper = new Bitmap(width, height, PixelFormat.Format8bppIndexed);
+        try
         {
-            for (int i = y * width; i < (y + 1) * width; i++)
+            var palette = paper.Palette;
+            for (int i = 0; i < 256; i++) palette.Entries[i] = Color.FromArgb(i, i, i);
+            paper.Palette = palette;
+            var bounds = new Rectangle(Point.Empty, paper.Size);
+            var data = paper.LockBits(bounds, ImageLockMode.WriteOnly, paper.PixelFormat);
+            try
             {
-                result[i] = Math.Max(pixels[i * 4], Math.Max(pixels[i * 4 + 1], pixels[i * 4 + 2]));
+                Parallel.For(0, height, work, y =>
+                {
+                    byte* row = (byte*)data.Scan0 + y * data.Stride;
+                    for (int x = 0; x < width; x++)
+                        row[x] = (byte)(255 - Math.Min(255, ink(y * width + x)));
+                });
             }
-        });
-        return result;
+            finally { paper.UnlockBits(data); }
+            return paper;
+        }
+        catch
+        {
+            paper.Dispose();
+            throw;
+        }
     }
 
-    byte[] Widen(byte[] source, int radius)
+    // Inverting the samples lets both passes use the same sliding maximum.
+    void Filter(byte[] source, byte[] rows, byte[] result, int radius, bool minimum)
     {
-        return SlidingMaximum(source, radius, 0);
-    }
-
-    // The minimum is the maximum of the inverted picture.
-    byte[] Shrink(byte[] source, int radius)
-    {
-        return SlidingMaximum(source, radius, 255);
-    }
-
-    // The brightest value in a square window around every pixel: first along rows, then along columns.
-    byte[] SlidingMaximum(byte[] source, int radius, int invert)
-    {
-        var rows = new byte[source.Length];
-        Parallel.For(0, height, () => new SlidingWindow(width, radius), (y, state, window) =>
+        int invert = minimum ? 255 : 0;
+        Parallel.For(0, height, work, () => new SlidingWindow(width, radius), (y, state, window) =>
         {
             int start = y * width;
             for (int x = 0; x < width; x++)
-            {
                 window.Line[radius + x] = (byte)(source[start + x] ^ invert);
-            }
             window.Slide();
             for (int x = 0; x < width; x++)
-            {
                 rows[start + x] = window.Maximum(x);
-            }
             return window;
         }, window => { });
 
-        var result = new byte[source.Length];
         int tasks = (width + ColumnsPerTask - 1) / ColumnsPerTask;
-        Parallel.For(0, tasks, () => new SlidingWindow(height, radius), (task, state, window) =>
+        Parallel.For(0, tasks, work, () => new SlidingWindow(height, radius), (task, state, window) =>
         {
             int last = Math.Min(width, (task + 1) * ColumnsPerTask);
             for (int x = task * ColumnsPerTask; x < last; x++)
             {
                 for (int y = 0; y < height; y++)
-                {
                     window.Line[radius + y] = rows[y * width + x];
-                }
                 window.Slide();
                 for (int y = 0; y < height; y++)
-                {
                     result[y * width + x] = (byte)(window.Maximum(y) ^ invert);
-                }
             }
             return window;
         }, window => { });
-        return result;
+    }
+
+    public void Dispose()
+    {
+        if (Bright != null) Bright.Dispose();
+        if (White != null) White.Dispose();
+        if (Dark != null) Dark.Dispose();
     }
 
     static int Limit(int value, int most)

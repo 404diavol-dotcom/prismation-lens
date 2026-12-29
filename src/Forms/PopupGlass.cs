@@ -15,7 +15,7 @@ static class PopupGlass
             using (var glass = new Glass(screen, nativeWindow: true))
             {
                 bounds.Offset(-capture.X, -capture.Y);
-                return glass.Render(bounds, radius, 16, density);
+                return glass.Render(bounds, radius, density);
             }
         }
         catch (Exception e)

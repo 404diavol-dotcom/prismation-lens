@@ -130,7 +130,7 @@ static class Program
     {
         using (var picture = new Bitmap(picturePath))
         {
-            var words = new TextRecognizer("en-US", 4, () => true).Read(picture);
+            var words = new TextRecognizer("en-US", 4, CancellationToken.None).Read(picture);
             File.WriteAllLines(resultPath, words.Select(x => x.Line + "\t" + x.Text + "\t" + x.Box));
         }
     }

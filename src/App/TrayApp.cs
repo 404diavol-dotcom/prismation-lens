@@ -12,7 +12,7 @@ class TrayApp : Form
     readonly HotkeyWatcher hotkeys;
     readonly GeminiKeeper gemini;
     readonly Timer hotkeyTimer = new Timer { Interval = 250 };
-    readonly Timer geminiTimer = new Timer { Interval = 3000 };
+    readonly Timer memoryTimer = new Timer { Interval = 2500 };
     readonly Timer sessionTimer = new Timer { Interval = 100 };
 
     Settings settings;
@@ -39,8 +39,7 @@ class TrayApp : Form
         ApplySettings(!Settings.IsFirstStart);
         hotkeyTimer.Tick += (sender, e) => UpdateHotkeys();
         hotkeyTimer.Start();
-        geminiTimer.Tick += (sender, e) => gemini.CheckIdle();
-        geminiTimer.Start();
+        memoryTimer.Tick += (sender, e) => ReleaseIdleMemory();
         sessionTimer.Tick += (sender, e) => FinishIfWindowIsLost();
         if (Settings.IsFirstStart)
         {
@@ -116,6 +115,7 @@ class TrayApp : Form
         }
 
         Finish();
+        hotkeyTimer.Stop();
         hotkeys.ReleaseAll();
         settings = Settings.Load();
         settingsForm = new SettingsForm(settings) { OpenChat = OpenChat };
@@ -125,6 +125,7 @@ class TrayApp : Form
             settingsForm.Dispose();
             settingsForm = null;
             ApplySettings(isSaved);
+            hotkeyTimer.Start();
         };
         settingsForm.Show();
         WindowTools.Activate(settingsForm.Handle);
@@ -206,10 +207,13 @@ class TrayApp : Form
     {
         Log.Write("starting translation: " + (withPause ? "game" : "anywhere"));
         GameReturner.Cancel();
+        memoryTimer.Stop();
         session = new TranslationSession(this, settings, gemini, active, withPause);
         session.CloseRequested = () => ReturnToGame();
         session.OpenChatRequested = () => ReturnToGame(OpenChat);
         hotkeys.SetEscape(true);
+        hotkeys.Update(session);
+        hotkeyTimer.Stop();
         FillMenu();
         session.Start();
         sessionTimer.Start();
@@ -260,6 +264,18 @@ class TrayApp : Form
         hotkeys.SetEscape(false);
         FillMenu();
         finished.Finish();
+        hotkeys.Update(null);
+        hotkeyTimer.Start();
+        memoryTimer.Start();
+    }
+
+    // Rapid translations share a single cleanup after the last one.
+    void ReleaseIdleMemory()
+    {
+        memoryTimer.Stop();
+        if (session != null || settingsForm != null) return;
+        using (var self = System.Diagnostics.Process.GetCurrentProcess())
+            ProcessTools.ReleaseMemory(self);
     }
 
     protected override void Dispose(bool disposing)
@@ -271,7 +287,8 @@ class TrayApp : Form
             menu.Dispose();
             if (tip != null) tip.Dispose();
             hotkeyTimer.Dispose();
-            geminiTimer.Dispose();
+            memoryTimer.Dispose();
+            gemini.Dispose();
             sessionTimer.Dispose();
         }
         base.Dispose(disposing);

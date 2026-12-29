@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -12,23 +11,15 @@ class NoticeForm : CardForm
     const int FormHeight = 520;
     const int Side = 36;
     const int GlassRadius = 30;
-    const int Rim = 24;
     const int ContentWidth = FormWidth - 2 * Side;
     const int HiddenFromCapture = 0x11;
 
     [DllImport("user32.dll")]
     static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
 
-    readonly Stopwatch glassClock = Stopwatch.StartNew();
-    readonly Timer animTimer = new Timer { Interval = 16 };
     readonly int density;
-    readonly bool cursorImprint;
 
-    Glass glass;
-    Bitmap background;
     Rectangle screen;
-    float lightTx, lightTy, aimX, aimY;
-    long lastLightTick, lastDrawMs = -100;
 
     public bool IsAccepted { get; private set; }
 
@@ -48,21 +39,7 @@ class NoticeForm : CardForm
         AddButton("Выйти", "Exit", new Rectangle(Side, 448, 130, 40), Close);
         AddButton("Понятно, продолжить", "I understand, continue", new Rectangle(FormWidth - Side - 230, 448, 230, 40), Accept).IsPrimary = true;
 
-        animTimer.Tick += (sender, e) => StepGlassEffects();
-        foreach (Control child in Controls)
-        {
-            child.MouseMove += (sender, e) =>
-            {
-                if (IsDragged) return;
-                OnGlassHover(PointToClient(child.PointToScreen(e.Location)));
-            };
-            child.MouseDown += (sender, e) =>
-            {
-                if (e.Button == MouseButtons.Left && cursorImprint)
-                    StampAt(PointToClient(child.PointToScreen(e.Location)));
-            };
-        }
-        MouseLeave += (sender, e) => { if (!IsDragged) AimLight(0f, 0f); };
+        EnableGlassInput();
         CaptureScreen();
     }
 
@@ -134,7 +111,7 @@ class NoticeForm : CardForm
             }
             using (picture)
             {
-                Glass.Refresh(ref glass, picture, cursorImprint, lightTx, lightTy);
+                RefreshScene(picture);
             }
         }
         catch (Exception e)
@@ -144,64 +121,11 @@ class NoticeForm : CardForm
         RenderGlass();
     }
 
-    void RenderGlass()
+    protected override void RenderGlass()
     {
         if (glass == null) return;
-        lastDrawMs = glassClock.ElapsedMilliseconds;
-        var place = new Rectangle(Left - screen.X, Top - screen.Y, FormWidth, FormHeight);
-        Bitmap old = background;
-        background = glass.Render(place, GlassRadius, Rim, density, old, lastDrawMs);
-        if (old != null && old != background) old.Dispose();
+        DrawGlass(screen, GlassRadius, density);
         if (!glass.Dirty.IsEmpty) Invalidate(glass.Dirty, true);
-    }
-
-    void OnGlassHover(Point pt)
-    {
-        if (glass != null && cursorImprint) glass.Slide(pt.X, pt.Y, glassClock.ElapsedMilliseconds);
-        AimLight((pt.X - FormWidth * 0.5f) / FormWidth * 0.29f, (pt.Y - FormHeight * 0.5f) / FormHeight * 0.29f);
-    }
-
-    void StampAt(Point pt)
-    {
-        if (glass == null || !cursorImprint) return;
-        glass.Touch(pt.X, pt.Y, glassClock.ElapsedMilliseconds);
-        WakeAnim();
-        RenderGlass();
-    }
-
-    void WakeAnim()
-    {
-        if (animTimer.Interval != 16) animTimer.Interval = 16;
-        if (animTimer.Enabled) return;
-        lastLightTick = glassClock.ElapsedMilliseconds - 9;
-        animTimer.Start();
-    }
-
-    void AimLight(float x, float y)
-    {
-        if (Math.Abs(aimX - x) + Math.Abs(aimY - y) < 0.0002f) return;
-        aimX = x; aimY = y;
-        WakeAnim();
-        StepGlassEffects();
-    }
-
-    void StepGlassEffects()
-    {
-        if (glass == null) { animTimer.Stop(); return; }
-        long now = glassClock.ElapsedMilliseconds;
-        float k = 1f - (float)Math.Exp(-(now - lastLightTick) / 38.0);
-        lastLightTick = now;
-        lightTx += (aimX - lightTx) * k;
-        lightTy += (aimY - lightTy) * k;
-        bool settled = Math.Abs(aimX - lightTx) + Math.Abs(aimY - lightTy) < 0.0008f;
-        if (settled)
-        {
-            lightTx = aimX; lightTy = aimY;
-            if (!glass.HasActiveMarks(now)) animTimer.Stop();
-            else if (animTimer.Interval != 33) animTimer.Interval = 33;
-        }
-        glass.SetTilt(lightTx, lightTy);
-        if (!animTimer.Enabled || now - lastDrawMs >= 15) RenderGlass();
     }
 
     protected override void OnDragged()
@@ -209,18 +133,6 @@ class NoticeForm : CardForm
         if (Screen.FromRectangle(Bounds).Bounds != screen) CaptureScreen();
         else RenderGlass();
         Update();
-    }
-
-    protected override void OnMouseDown(MouseEventArgs e)
-    {
-        base.OnMouseDown(e);
-        if (e.Button == MouseButtons.Left && cursorImprint) StampAt(e.Location);
-    }
-
-    protected override void OnMouseMove(MouseEventArgs e)
-    {
-        base.OnMouseMove(e);
-        if (!IsDragged) OnGlassHover(e.Location);
     }
 
     protected override void OnShown(EventArgs e)
@@ -268,16 +180,5 @@ class NoticeForm : CardForm
                 top += height + 9;
             }
         }
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            animTimer.Dispose();
-            if (glass != null) { glass.Dispose(); glass = null; }
-            if (background != null) { background.Dispose(); background = null; }
-        }
-        base.Dispose(disposing);
     }
 }

@@ -177,9 +177,8 @@ static class DesktopDuplication
 
             MappedTexture mapped;
             Check(Method<Map>(context, Slot.ContextMap)(context, copy, 0, MapForReading, 0, out mapped), "map");
-            Bitmap picture = ToBitmap(mapped, (int)description.Width, (int)description.Height);
-            Method<Unmap>(context, Slot.ContextUnmap)(context, copy, 0);
-            return picture;
+            try { return ToBitmap(mapped, (int)description.Width, (int)description.Height); }
+            finally { Method<Unmap>(context, Slot.ContextUnmap)(context, copy, 0); }
         }
         finally
         {
@@ -194,13 +193,22 @@ static class DesktopDuplication
     static Bitmap ToBitmap(MappedTexture mapped, int width, int height)
     {
         var picture = new Bitmap(width, height, PixelFormat.Format32bppRgb);
-        var data = picture.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, picture.PixelFormat);
-        for (int y = 0; y < height; y++)
+        try
         {
-            CopyMemory(data.Scan0 + y * data.Stride, mapped.Data + (int)(y * mapped.RowBytes), (UIntPtr)(uint)(width * 4));
+            var data = picture.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, picture.PixelFormat);
+            try
+            {
+                for (int y = 0; y < height; y++)
+                    CopyMemory(data.Scan0 + y * data.Stride, mapped.Data + (int)(y * mapped.RowBytes), (UIntPtr)(uint)(width * 4));
+            }
+            finally { picture.UnlockBits(data); }
+            return picture;
         }
-        picture.UnlockBits(data);
-        return picture;
+        catch
+        {
+            picture.Dispose();
+            throw;
+        }
     }
 
     static T Method<T>(IntPtr comObject, int slot) where T : class

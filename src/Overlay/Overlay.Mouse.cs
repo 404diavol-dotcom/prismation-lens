@@ -368,7 +368,7 @@ partial class Overlay
         }
         double cost;
         translateButton = placer.FindPlace(TranslateButtonSize, out cost);
-        Replace(ref buttonGlass, glass.Render(translateButton, 24, 16, 60));
+        Replace(ref buttonGlass, glass.Render(translateButton, 24, 60));
     }
 
     void HideTranslateButton()

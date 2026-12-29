@@ -217,7 +217,7 @@ partial class Overlay
     // Reflections depend on the current bounds, including the moving edges.
     void DrawCardAt(Rectangle place)
     {
-        Bitmap fresh = glass.Render(place, CornerRadius, Rim, density, cardGlass, clock.ElapsedMilliseconds);
+        Bitmap fresh = glass.Render(place, CornerRadius, density, cardGlass, clock.ElapsedMilliseconds);
         Rectangle before = card;
         card = place;
         Replace(ref cardGlass, fresh);

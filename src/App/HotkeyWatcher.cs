@@ -72,7 +72,7 @@ class HotkeyWatcher
     {
         bool isOpen = session != null;
         bool isGame = isOpen ? session.IsGame : active.IsGame;
-        bool isWanted = main != null && (isOpen || CanStartMain());
+        bool isWanted = main != null && (isOpen || (IsTypingKey ? isGame : active.CanBeFrozen));
 
         // In games Shift, Ctrl or Alt are often held, and the key has to work then too.
         bool isHeldWanted = isWanted && !main.HasModifiers && (isGame || (isOpen && areHeldOn));
@@ -83,14 +83,13 @@ class HotkeyWatcher
     // The key may still be taken for a moment after the user has left the game.
     public bool CanStart(int id)
     {
-        return id == AnywhereId || (main != null && CanStartMain());
+        return id == AnywhereId || (main != null && (IsTypingKey ? active.IsGame : active.CanBeFrozen));
     }
 
     // The Russian letter "ё" lives on the tilde key: outside games it must type.
-    bool CanStartMain()
+    bool IsTypingKey
     {
-        bool isLetter = main.Key == Keyboard.TildeKey && !main.HasModifiers;
-        return isLetter ? active.IsGame : active.CanBeFrozen;
+        get { return main.Key == Keyboard.TildeKey && !main.HasModifiers; }
     }
 
     // Esc closes the translation even when the Gemini page has the keyboard.
