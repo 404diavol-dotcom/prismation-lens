@@ -35,4 +35,4 @@ used only to describe compatibility and belong to their owners.
 
 Иконка создана с помощью Google Gemini. / The icon was generated with Google Gemini.
 
-Скриншоты в папке images показывают программу поверх игр Bloodborne и Yakuza 0. Права на игры принадлежат их правообладателям, лицензия программы на эти кадры не распространяется. / The screenshots in images show the program over the games Bloodborne and Yakuza 0. The games belong to their respective owners; the program's license does not cover these images.
+Скриншоты в папке images показывают программу поверх игр Demon's Souls и Yakuza 0. Права на игры принадлежат их правообладателям, лицензия программы на эти кадры не распространяется. / The screenshots in images show the program over the games Demon's Souls and Yakuza 0. The games belong to their respective owners; the program's license does not cover these images.

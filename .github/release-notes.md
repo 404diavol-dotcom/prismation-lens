@@ -1,13 +1,15 @@
 **Русский**
-- Firefox больше не нужен: карточка работает на WebView2, который уже есть в Windows 11.
-- Меньше памяти: около 550 МБ с открытой карточкой вместо 810. Вопрос готовится примерно вдвое быстрее.
-- Программа больше не трогает буфер обмена.
-- После обновления один раз войдите в Google заново.
-- Все файлы из архива должны лежать в одной папке.
+- Новое стекло на видеокарте (Direct3D 11): сглаженные углы, блики и след от щелчка. След можно отключить в настройках.
+- Карточку можно двигать, даже пока готовится ответ.
+- Распознавание слов занимает меньше памяти, а после возврата в игру программа меньше нагружает компьютер.
+- Настройки, меню и уведомления выглядят так же, как карточка.
+- «ё» больше не вызывает перевод в ChatGPT и Codex.
+- Обновляетесь с 1.3.0? Распакуйте новую версию поверх старой, входить в Google заново не нужно.
 
 **English**
-- Firefox is no longer needed: the card runs on WebView2, which Windows 11 already has.
-- Less memory: about 550 MB with the card open instead of 810. The question is ready about twice as fast.
-- The program no longer touches the clipboard.
-- After updating, sign in to Google once more.
-- Keep all files from the archive in one folder.
+- New glass drawn by the graphics card (Direct3D 11): smooth corners, highlights and a click imprint. You can turn the imprint off in the settings.
+- The card can be moved even while the answer is on its way.
+- Word recognition takes less memory, and the program loads the computer less once you are back in the game.
+- Settings, menu and messages now match the card.
+- The tilde key no longer starts a translation in ChatGPT and Codex.
+- Updating from 1.3.0? Unpack the new version over the old one, no need to sign in to Google again.
