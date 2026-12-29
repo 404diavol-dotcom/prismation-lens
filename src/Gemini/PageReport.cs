@@ -5,6 +5,9 @@ class PageReport
 {
     public string Type { get; set; }
     public int Question { get; set; }
+    public float X { get; set; }
+    public float Y { get; set; }
+    public bool Pressed { get; set; }
     public string Reason { get; set; }
     public bool HasImage { get; set; }
     public int Height { get; set; }

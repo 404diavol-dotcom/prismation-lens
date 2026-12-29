@@ -40,7 +40,6 @@ partial class Overlay
         StartFrames();
     }
 
-    StretchyGlass stretchy;
     Rectangle growFrom, growTo;
     bool isGrowing;
     int growFrames;
@@ -262,10 +261,8 @@ partial class Overlay
             return false;
         }
 
-        StopGrowing();
         growFrom = card;
         growTo = target;
-        stretchy = CreateStretchy(Rectangle.Union(growFrom, growTo));
         isGrowing = true;
         growFrames = 0;
         growth.Restart();
@@ -304,19 +301,13 @@ partial class Overlay
         return limited.Height > height ? growTo : limited;
     }
 
-    StretchyGlass CreateStretchy(Rectangle largest)
-    {
-        Bitmap largestGlass = glass.Render(largest, CornerRadius, Rim, density);
-        return new StretchyGlass(largestGlass, Shadow.Create(largest.Size, CornerRadius - 2), largest);
-    }
-
     void Grow()
     {
         double progress = Motion.SlowDown(Math.Min(1, growth.ElapsedMilliseconds / (double)GrowMs));
         growFrames++;
         if (progress >= 1)
         {
-            StopGrowing();
+            isGrowing = false;
             SetCard(growTo);
             Log.Write("grow to " + growTo.Height + " frames=" + growFrames + " ms=" + growth.ElapsedMilliseconds);
             return;
@@ -330,7 +321,7 @@ partial class Overlay
             return;
         }
 
-        Stretch(place, place.Y == stretchy.Area.Y);
+        DrawCardAt(place);
         Update();
         if (!IsPageHidden && sincePageMoved.ElapsedMilliseconds > 60)
         {
@@ -339,32 +330,11 @@ partial class Overlay
         }
     }
 
-    void StopGrowing()
-    {
-        isGrowing = false;
-        if (stretchy != null)
-        {
-            stretchy.Dispose();
-            stretchy = null;
-        }
-    }
-
-    void Stretch(Rectangle place, bool isTopFixed)
-    {
-        ShowCard(place, stretchy.CutGlass(place.Size, isTopFixed), stretchy.CutShadow(place.Size, isTopFixed));
-    }
-
     // ----- stretching by the user -----
-
-    void StartResize()
-    {
-        isSizedByUser = true;
-        stretchy = CreateStretchy(new Rectangle(card.X, card.Y, Math.Min(MaxCardWidth, Width - card.X), Height - card.Y));
-    }
 
     void ResizeTo(Rectangle place)
     {
-        Stretch(place, true);
+        DrawCardAt(place);
         if (!IsPageHidden && IsCardOpen && page != null)
         {
             page.Crop(PageArea.Size);
@@ -384,16 +354,6 @@ partial class Overlay
         else
         {
             MovePage();
-        }
-    }
-
-    void EndResize()
-    {
-        settling.Stop();
-        if (stretchy != null && !isGrowing)
-        {
-            StopGrowing();
-            SetCard(card);
         }
     }
 }

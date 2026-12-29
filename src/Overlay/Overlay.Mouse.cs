@@ -88,12 +88,7 @@ partial class Overlay
         UpdateHoveredButtons(e.Location);
         if (HasCard && card.Contains(e.Location))
         {
-            int lx = e.X - card.X, ly = e.Y - card.Y;
-            if (glass.ImprintsEnabled)
-            {
-                glass.Slide(lx, ly, clock.ElapsedMilliseconds);
-            }
-            AimCardLight((lx - card.Width * 0.5f) / card.Width * 0.29f, (ly - card.Height * 0.5f) / card.Height * 0.29f);
+            MoveLight(e.Location);
         }
         else if (HasCard)
         {
@@ -138,6 +133,33 @@ partial class Overlay
         }
     }
 
+    public void PagePointer(PageReport report)
+    {
+        if (!IsCardOpen || IsPageHidden || isGrowing || hold != Hold.None) return;
+        if (!(report.X >= 0 && report.X < 1 && report.Y >= 0 && report.Y < 1)) return;
+        Rectangle area = PageAreaIn(card);
+        Point point = new Point(area.X + (int)(report.X * area.Width), area.Y + (int)(report.Y * area.Height));
+        UpdateHoveredButtons(point);
+        UpdateHoveredWord(point);
+        MoveLight(point);
+        if (report.Pressed) Stamp(point);
+    }
+
+    void MoveLight(Point point)
+    {
+        int x = point.X - card.X, y = point.Y - card.Y;
+        glass.Slide(x, y, clock.ElapsedMilliseconds);
+        AimCardLight((x / (float)card.Width - 0.5f) * 0.29f, (y / (float)card.Height - 0.5f) * 0.29f);
+    }
+
+    void Stamp(Point point)
+    {
+        if (!glass.ImprintsEnabled) return;
+        glass.Touch(point.X - card.X, point.Y - card.Y, clock.ElapsedMilliseconds);
+        hadActiveImprint = true;
+        StartFrames();
+    }
+
     void PressCard(Point point)
     {
         if (IsOnCloseButton(point))
@@ -156,12 +178,7 @@ partial class Overlay
         }
         else if (HasCard)
         {
-            if (glass.ImprintsEnabled)
-            {
-                glass.Touch(point.X - card.X, point.Y - card.Y, clock.ElapsedMilliseconds);
-                hadActiveImprint = true;
-                StartFrames();
-            }
+            Stamp(point);
             GrabCard(point);
         }
     }
@@ -384,15 +401,15 @@ partial class Overlay
 
     void GrabCard(Point point)
     {
-        if (stretchy != null)
+        if (isGrowing)
         {
-            StopGrowing();
+            isGrowing = false;
             SetCard(growTo);
         }
         hold = IsCardOpen && IsOnCorner(point) ? Hold.Size : Hold.Move;
         if (hold == Hold.Size)
         {
-            StartResize();
+            isSizedByUser = true;
         }
         grabbedAt = drawnTarget = dragTarget = point;
         grabbedCard = card;
@@ -455,8 +472,9 @@ partial class Overlay
         dragTarget = point;
         DrawLatestDrag();
         Point drawnPointer = PointerOnCard;
+        bool resized = hold == Hold.Size;
         hold = Hold.None;
-        EndResize();
+        settling.Stop();
         growTo = card;
         growsUp = false;
         anchorTop = card.Y;
@@ -469,7 +487,7 @@ partial class Overlay
         }
         InvalidateWithShadow(card);
 
-        if (IsPageHidden && isSizedByUser)
+        if (IsPageHidden && resized)
         {
             RefreshPageAfter(100);
         }
@@ -489,7 +507,7 @@ partial class Overlay
         {
             HideSystemPointer(false);
             hold = Hold.None;
-            EndResize();
+            settling.Stop();
             Invalidate();
             if (IsPageHidden)
             {

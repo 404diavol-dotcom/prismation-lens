@@ -511,8 +511,9 @@ sealed class Glass : IDisposable
     {
         if (w <= outAllocW && h <= outAllocH) return;
         GpuCore.Free(ref outputView); GpuCore.Free(ref output); GpuCore.Free(ref readback);
-        outAllocW = Math.Max(w, outAllocW);
-        outAllocH = Math.Max(h, outAllocH);
+        // Grow in blocks so dragging a corner does not allocate textures every frame.
+        outAllocW = Math.Max((w + 63) & ~63, outAllocW);
+        outAllocH = Math.Max((h + 63) & ~63, outAllocH);
         output = gpu.Texture(outAllocW, outAllocH, 128, 42);
         outputView = gpu.ViewOf(output, true);
         readback = gpu.Texture(outAllocW, outAllocH, 0, 42);

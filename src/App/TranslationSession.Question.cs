@@ -98,6 +98,10 @@ partial class TranslationSession
 
         switch (report.Type)
         {
+            case "pointer":
+                overlay.PagePointer(report);
+                break;
+
             case "ready":
                 Log.Write("question ready image=" + report.HasImage + " ms=" + sinceAsked.ElapsedMilliseconds);
                 ShowQuestion(report);

@@ -9,6 +9,7 @@
 //                     sent       the question has left
 //                     answer     height, isWritten, titles: the answer has changed
 //                     silent     Gemini did not answer
+//                     pointer    position within the page, from 0 to 1
 //
 // card.css draws every stage by data-stage of the page and shows only the answers marked with data-on-card.
 (() => {
@@ -56,6 +57,43 @@
 
   // ----- messages -----
 
+  // Keep selection, scrolling and clicks in WebView2. Only the glass needs a copy.
+  let moveFrame = 0;
+  let lastMove;
+  function sendPointer(event, pressed) {
+    if (!question || !innerWidth || !innerHeight) return;
+    program.postMessage({
+      type: 'pointer', question, pressed,
+      x: event.clientX / innerWidth, y: event.clientY / innerHeight
+    });
+  }
+
+  const observe = { capture: true, passive: true };
+  function cancelMove() {
+    if (moveFrame) cancelAnimationFrame(moveFrame);
+    moveFrame = 0;
+    lastMove = null;
+  }
+
+  window.addEventListener('pointerout', event => {
+    if (!event.relatedTarget) cancelMove();
+  }, observe);
+  window.addEventListener('pointermove', event => {
+    if (!question) return;
+    lastMove = event;
+    if (moveFrame) return;
+    moveFrame = requestAnimationFrame(() => {
+      moveFrame = 0;
+      sendPointer(lastMove, false);
+      lastMove = null;
+    });
+  }, observe);
+  window.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    cancelMove();
+    sendPointer(event, true);
+  }, observe);
+
   function report(type, details) {
     const message = { type, question, ...details };
     const text = JSON.stringify(message);
@@ -79,6 +117,7 @@
   }
 
   function openCard() {
+    cancelMove();
     question = 0;
     cardAnswers = [];
     findAll('[data-on-card]').forEach(x => delete x.dataset.onCard);
@@ -88,6 +127,7 @@
   // ----- preparing a question -----
 
   async function ask(request) {
+    cancelMove();
     question = request.question;
     setStage('preparing');
     const isCurrent = () => question === request.question;

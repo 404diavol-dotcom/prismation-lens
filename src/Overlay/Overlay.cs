@@ -257,7 +257,6 @@ partial class Overlay : Form
     {
         if (disposing)
         {
-            StopGrowing();
             ForgetPagePictures();
             frameTimer.Dispose();
             settling.Dispose();

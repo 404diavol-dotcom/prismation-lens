@@ -108,7 +108,7 @@ partial class Overlay
         state = CardState.Preparing;
         preparingFrames = 0;
         isSizedByUser = false;
-        StopGrowing();
+        isGrowing = false;
         ForgetPagePictures();
         links.Clear();
 
@@ -207,22 +207,20 @@ partial class Overlay
 
     void SetCard(Rectangle place)
     {
-        // The new picture goes first: Windows may ask to repaint while it is being made.
-        Bitmap old = cardGlass;
-        Bitmap fresh = glass.Render(place, CornerRadius, Rim, density, old, clock.ElapsedMilliseconds);
-        ShowCard(place, fresh, cardShadow);
+        DrawCardAt(place);
         if (hold == Hold.None)
         {
             MovePage();
         }
     }
 
-    void ShowCard(Rectangle place, Bitmap freshGlass, Bitmap freshShadow)
+    // Reflections depend on the current bounds, including the moving edges.
+    void DrawCardAt(Rectangle place)
     {
+        Bitmap fresh = glass.Render(place, CornerRadius, Rim, density, cardGlass, clock.ElapsedMilliseconds);
         Rectangle before = card;
         card = place;
-        Replace(ref cardGlass, freshGlass);
-        Replace(ref cardShadow, freshShadow);
+        Replace(ref cardGlass, fresh);
         RouteLinks();
         InvalidateWithShadow(before);
         InvalidateWithShadow(card);
@@ -296,13 +294,8 @@ partial class Overlay
 
     void PaintCard(Graphics g)
     {
-        // Cards of the same size share one shadow.
-        var shadowSize = new Size(card.Width + 2 * Shadow.Margin, card.Height + 2 * Shadow.Margin);
-        if (cardShadow == null || cardShadow.Size != shadowSize)
-        {
-            Replace(ref cardShadow, Shadow.Create(card.Size, CornerRadius - 2));
-        }
-        g.DrawImageUnscaled(cardShadow, card.X - Shadow.Margin, card.Y - Shadow.Margin);
+        if (cardShadow == null) cardShadow = Shadow.CardTemplate(CornerRadius - 2);
+        Shadow.DrawCard(g, cardShadow, card);
         g.DrawImageUnscaled(cardGlass, card.Location);
 
         PaintHeader(g);

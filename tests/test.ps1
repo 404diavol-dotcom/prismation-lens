@@ -13,8 +13,8 @@ try {
     & $compiler /nologo /platform:x64 /r:Microsoft.Web.WebView2.Core.dll /out:OverlayTests.exe "$PSScriptRoot\OverlayTests.cs"
     if ($LASTEXITCODE) { throw "Test compilation failed" }
     & .\OverlayTests.exe
+    Get-Content log.txt | Select-String -Pattern "drag frames=|grow to "
     if ($LASTEXITCODE) { throw "Overlay tests failed" }
-    Get-Content log.txt | Select-String -SimpleMatch "drag frames="
 }
 finally {
     Pop-Location

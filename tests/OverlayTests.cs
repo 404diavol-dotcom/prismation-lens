@@ -112,11 +112,130 @@ class OverlayTests
               kind + " moved and released");
     }
 
+    static void CheckShadow()
+    {
+        var shadow = AppType("Shadow");
+        var size = new Size(835, 677);
+        using (var template = (Bitmap)Invoke(shadow, "CardTemplate", 34))
+        using (var expected = (Bitmap)Invoke(shadow, "Create", size, 34))
+        using (var actual = new Bitmap(expected.Width, expected.Height, expected.PixelFormat))
+        {
+            using (var g = Graphics.FromImage(actual))
+                Invoke(shadow, "DrawCard", g, template, new Rectangle(new Point(30, 30), size));
+            int maxError = 0;
+            for (int y = 0; y < actual.Height; y++)
+            for (int x = 0; x < actual.Width; x++)
+            {
+                if (x >= 30 && x < 30 + size.Width && y >= 30 && y < 30 + size.Height) continue;
+                maxError = Math.Max(maxError, Math.Abs(actual.GetPixel(x, y).A - expected.GetPixel(x, y).A));
+            }
+            Console.WriteLine("shadow max alpha error=" + maxError);
+            Check(maxError <= 1, "shadow edges");
+        }
+    }
+
+    static int EdgeDifferences(Form overlay)
+    {
+        var card = (Rectangle)Field(overlay, "card");
+        var picture = (Bitmap)Field(overlay, "cardGlass");
+        var glass = Field(overlay, "glass");
+        var time = ((Stopwatch)Field(overlay, "clock")).ElapsedMilliseconds;
+        using (var expected = (Bitmap)Invoke(glass, "Render", card, 36d, 28d, 72, null, time))
+        {
+            int changed = 0;
+            for (int x = 0; x < card.Width; x += 3)
+                for (int y = 0; y < card.Height; y += 3)
+                {
+                    if (x < card.Width - 44 && y < card.Height - 44) continue;
+                    if (picture.GetPixel(x, y) != expected.GetPixel(x, y)) changed++;
+                }
+            return changed;
+        }
+    }
+
+    static void Resize(Form overlay)
+    {
+        Invoke(overlay, "SetCard", new Rectangle(80, 90, 544, 428));
+        var card = (Rectangle)Field(overlay, "card");
+        int x = card.Right - 12, y = card.Bottom - 12;
+        int dx = Math.Min(291, overlay.Width - card.Right);
+        int dy = Math.Min(249, overlay.Height - card.Bottom);
+        Console.WriteLine("resize from " + card + " by " + dx + "," + dy);
+        var glass = Field(overlay, "glass");
+        glass.GetType().GetField("ImprintsEnabled", flags).SetValue(glass, false);
+        var watch = Stopwatch.StartNew();
+        Mouse(overlay, "Down", x, y);
+        Console.WriteLine("resize down ms=" + watch.ElapsedMilliseconds);
+        int differences = 0;
+        for (int i = 1; i <= 60; i++)
+        {
+            Mouse(overlay, "Move", x + dx * i / 60, y + dy * i / 60);
+            Invoke(overlay, "DrawFrame");
+            if (i == 1 || i == 31 || i == 60) differences += EdgeDifferences(overlay);
+            Application.DoEvents();
+        }
+        Mouse(overlay, "Up", x + dx, y + dy);
+        Console.WriteLine("resize total ms=" + watch.ElapsedMilliseconds + " different edge samples=" + differences);
+        Wait(560);
+        Check((Size)Get(overlay, "CardSize") == new Size(card.Width + dx, card.Height + dy), "size saved");
+        Check(!(bool)Get(overlay, "IsPageHidden") && !overlay.Capture, "resize released");
+        glass.GetType().GetField("ImprintsEnabled", flags).SetValue(glass, true);
+        Check(differences == 0, "live edges match full render");
+    }
+
+    static string Script(CoreWebView2 browser, string source)
+    {
+        var task = browser.ExecuteScriptAsync(source);
+        Until(() => task.IsCompleted);
+        return task.Result;
+    }
+
+    static void TestPagePointer(Form chat, Form overlay)
+    {
+        var browser = ((CoreWebView2Controller)Get(chat, "Controller")).CoreWebView2;
+        string protocol = Script(browser, "location.protocol");
+        Console.WriteLine("protocol=" + protocol);
+        Check(protocol == "\"data:\"", "isolated page");
+        var field = chat.GetType().GetField("Reported", flags);
+        field.SetValue(chat, Delegate.CreateDelegate(field.FieldType, overlay, "PagePointer"));
+        string script = (string)Invoke(AppType("PageScript"), "ReadResource", "page.js");
+        Script(browser, script.Replace("location.hostname !== 'gemini.google.com'", "location.protocol !== " + protocol));
+        Invoke(chat, "Ask", 7, "Local", "");
+        Until(() => Script(browser, "document.documentElement.dataset.stage") == "\"preparing\"");
+        Script(browser, @"document.body.innerHTML = '<span>Test answer</span>';
+            const text = document.querySelector('span');
+            window.moves = 0;
+            text.onpointermove = () => window.moves++;
+            text.onpointerdown = () => window.pressed = true;
+            text.dispatchEvent(new PointerEvent('pointermove', {clientX: 30, clientY: 20}));");
+        Until(() => (float)Field(overlay, "lightTx") < -0.05f);
+        var glass = Field(overlay, "glass");
+        Check((int)Field(glass, "lastPrint") == -1, "hover without imprint");
+        Script(browser, @"document.querySelector('span').dispatchEvent(new PointerEvent('pointerdown',
+            {clientX: innerWidth - 30, clientY: innerHeight - 20, button: 0}));");
+        Until(() => (float)Field(overlay, "lightTx") > 0.05f);
+        Check(Script(browser, "window.moves === 1 && window.pressed") == "true", "page receives input");
+        Check(!overlay.Capture && Field(overlay, "hold").ToString() == "None", "text click does not drag");
+        Check((int)Field(glass, "lastPrint") >= 0, "text click leaves imprint");
+        Invoke(chat, "StartCard");
+        field.SetValue(chat, null);
+    }
+
+    static Bitmap Frame()
+    {
+        var bg = new Bitmap(1400, 850, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+        using (var g = Graphics.FromImage(bg))
+        using (var pattern = new System.Drawing.Drawing2D.HatchBrush(
+            System.Drawing.Drawing2D.HatchStyle.DiagonalCross, Color.OrangeRed, Color.RoyalBlue))
+            g.FillRectangle(pattern, 0, 0, bg.Width, bg.Height);
+        return bg;
+    }
+
     static void TestOverlay(Form chat)
     {
-        using (var bg = new Bitmap(1400, 850, System.Drawing.Imaging.PixelFormat.Format32bppRgb)) using (
-            var overlay = (Form)Activator.CreateInstance(
-                AppType("Overlay"), bg, new Rectangle(-3000, -2200, 1400, 850), 72, new Size(544, 370), true))
+        using (var bg = Frame())
+        using (var overlay = (Form)Activator.CreateInstance(
+            AppType("Overlay"), bg, new Rectangle(-3000, -2200, 1400, 850), 72, new Size(544, 370), true))
         {
             overlay.Show();
             Invoke(overlay, "AttachPage", chat.Handle);
@@ -126,6 +245,8 @@ class OverlayTests
             Wait(510);
             Invoke(overlay, "ShowAnswer", 332);
             Wait(560);
+            Resize(overlay);
+            TestPagePointer(chat, overlay);
             Drag(overlay, "answer");
             Wait(240);
             Check(!(bool)Get(overlay, "IsPageHidden"), "page returned");
@@ -144,6 +265,7 @@ class OverlayTests
         {
 
             Console.WriteLine(app.GetName().Version);
+            CheckShadow();
             foreach (var name in new[] { "codex", "chatgpt", "claude", "cyberpunk2077" })
                 Check((bool)Invoke(AppType("GameFreezer"), "IsForbidden", name) == (name != "cyberpunk2077"),
                       name);
