@@ -45,7 +45,7 @@
 
 ### Как установить
 1. Скачайте архив из раздела [Releases](https://github.com/404diavol-dotcom/prismation-lens/releases/latest) и распакуйте в любую папку, куда можно записывать, например `C:\Games\Prismation`.
-2. Запустите `Prismation.exe`, прочитайте условия и согласитесь с ними. Откроются настройки, а возле часов появится значок с призмой.
+2. Запустите `Prismation.exe`. Если появится синее окно «Система Windows защитила ваш компьютер», нажмите «Подробнее», затем «Выполнить в любом случае». Прочитайте условия и согласитесь с ними. Откроются настройки, а возле часов появится значок с призмой.
 3. Нажмите «Открыть чат», войдите в Google и создайте новый чат. Отправьте в него текст, который открывает кнопка «Промпт».
 4. Скопируйте адрес этого чата в поле ссылки в настройках и сохраните.
 
@@ -53,7 +53,7 @@
 
 Свой чат заводить не обязательно. Без него всё тоже работает, просто вопросы будут попадать в новые чаты.
 
-Чтобы программа запускалась вместе с Windows, выполните `autostart.ps1`. А если хотите собрать её из кода сами, хватит одной команды, компилятор уже есть в Windows:
+Чтобы программа запускалась вместе с Windows, щёлкните правой кнопкой по файлу `autostart.ps1` и выберите «Выполнить с помощью PowerShell». Папку с программой после этого не переносите, а если перенесли, повторите. А если хотите собрать её из кода сами, хватит одной команды, компилятор уже есть в Windows:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
@@ -129,7 +129,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 - **Только одиночные игры.** Программа останавливает процесс игры. В сетевой игре из-за этого может оборваться соединение, а античит может выдать бан. Сетевые игры лучше сразу вписать в строку `no_freeze` в `settings.txt`.
 - **Правила Google.** Программа вставляет вопрос на страницу Gemini и читает ответ, а отправляете его вы сами. Условия Google ограничивают автоматический доступ к сервисам, поэтому решайте сами, подходит ли вам такой способ.
 - **Вход в Google.** Он хранится в папке `webview2-profile` в `%LOCALAPPDATA%\Prismation` или рядом с программой, если там лежит `settings.txt`. Никому не передавайте эту папку.
-- **Предупреждение Windows.** У программы нет платного сертификата издателя, поэтому при первом запуске SmartScreen может предупредить вас.
+- **Предупреждение Windows.** У программы нет платного сертификата издателя, поэтому при первом запуске SmartScreen может предупредить вас. Что нажать, написано в разделе «Как установить», а как проверить файл, ниже.
 - **Игра запущена от имени администратора?** Тогда и программу нужно запустить так же.
 
 ### Приватность
@@ -183,7 +183,7 @@ The project was designed, built and tested by the author using AI tools (Claude,
 
 ### Setup
 1. Download the archive from [Releases](https://github.com/404diavol-dotcom/prismation-lens/releases/latest) and unpack it to any folder you can write to, such as `C:\Games\Prismation`.
-2. Start `Prismation.exe`, read the terms and accept them. The settings open, and a prism icon appears near the clock.
+2. Start `Prismation.exe`. If a blue "Windows protected your PC" window appears, click "More info", then "Run anyway". Read the terms and accept them. The settings open, and a prism icon appears near the clock.
 3. Click "Open chat", sign in to Google and create a new chat. Send it the text that the "Prompt" button opens.
 4. Copy the address of that chat into the link field in the settings and save.
 
@@ -191,7 +191,7 @@ The chat opens in the program's own window, and browser extensions do not work t
 
 You don't have to set up a chat of your own. Everything works without it, the questions just go to new chats.
 
-To start the program with Windows, run `autostart.ps1`. To build it from the code yourself, one command is enough, since the compiler comes with Windows:
+To start the program with Windows, right-click `autostart.ps1` and choose "Run with PowerShell". Do not move the program folder after that, or do this again if you did. To build it from the code yourself, one command is enough, since the compiler comes with Windows:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
@@ -265,7 +265,7 @@ In theory, everything should work in other games and programs too. If it does no
 - **Single-player games only.** The program stops the game's process. In an online game this can drop your connection, and an anti-cheat can ban you. It is best to list online games in the `no_freeze` line of `settings.txt` right away.
 - **Google's terms.** The program pastes the question into the Gemini page and reads the answer; you send it yourself. Google's terms restrict automated access, so decide for yourself whether this suits you.
 - **Your Google sign-in.** It is kept in the `webview2-profile` folder in `%LOCALAPPDATA%\Prismation`, or next to the program if `settings.txt` is there. Never share that folder.
-- **Windows warning.** The program has no paid publisher certificate, so SmartScreen may warn you on first start.
+- **Windows warning.** The program has no paid publisher certificate, so SmartScreen may warn you on first start. "Setup" says what to click, and you can check the file as described below.
 - **Is the game running as administrator?** Then start the program the same way.
 
 ### Privacy
