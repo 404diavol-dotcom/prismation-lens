@@ -235,7 +235,7 @@ class OverlayTests
     {
         using (var bg = Frame())
         using (var overlay = (Form)Activator.CreateInstance(
-            AppType("Overlay"), bg, new Rectangle(-3000, -2200, 1400, 850), 72, new Size(544, 370), true))
+            AppType("Overlay"), Activator.CreateInstance(AppType("CapturedFrame"), bg, null), new Rectangle(-3000, -2200, 1400, 850), 72, new Size(544, 370), true))
         {
             overlay.Show();
             Invoke(overlay, "AttachPage", chat.Handle);
@@ -259,6 +259,31 @@ class OverlayTests
         }
     }
 
+    // Old pictures make room for the new ones and never take more than allowed.
+    static void TestScreenshotArchive()
+    {
+        var archive = AppType("ScreenshotArchive");
+        using (var noise = new Bitmap(900, 700))
+        {
+            var random = new Random(1);
+            for (int y = 0; y < noise.Height; y++)
+                for (int x = 0; x < noise.Width; x++)
+                    noise.SetPixel(x, y, Color.FromArgb(random.Next(256), random.Next(256), random.Next(256)));
+            for (int i = 0; i < 5; i++)
+            {
+                Invoke(archive, "Save", noise, i + ".jpg", 1);
+                Wait(20);
+            }
+        }
+        long total = 0;
+        foreach (string file in Directory.GetFiles("bug-report"))
+            total += new FileInfo(file).Length;
+        Check(total > 0 && total <= 1024 * 1024, "pictures fit the limit");
+        Check(File.Exists(@"bug-report\4.jpg") && !File.Exists(@"bug-report\0.jpg"), "the oldest picture goes first");
+        string name = (string)Invoke(archive, "NewName", "Who: <me>?");
+        Check(name.EndsWith(" Who me.jpg"), "file name is safe");
+    }
+
     static int Run()
     {
         try
@@ -266,6 +291,7 @@ class OverlayTests
 
             Console.WriteLine(app.GetName().Version);
             CheckShadow();
+            TestScreenshotArchive();
             foreach (var name in new[] { "codex", "chatgpt", "claude", "cyberpunk2077" })
                 Check((bool)Invoke(AppType("GameFreezer"), "IsForbidden", name) == (name != "cyberpunk2077"),
                       name);

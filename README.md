@@ -6,7 +6,7 @@
 
 *Free screen translator for PC games: learn English while you play. [Read in English](#english)*
 
-Застряли на незнакомом слове посреди игры? Нажмите клавишу, и игра замрёт. Щёлкните по слову, и рядом появится перевод, который подходит именно к этой сцене. Нажмите ещё раз и играйте дальше с того же места.
+Застряли на незнакомом слове посреди игры? Нажмите клавишу, и игра замрёт. Щёлкните по слову, нажмите Enter, и рядом появится перевод, который подходит именно к этой сцене. Нажмите ещё раз и играйте дальше с того же места.
 
 > **Программа бесплатная и всегда такой останется.** Она для того и сделана, чтобы люди по всему миру могли учить английский, ничего за это не платя.
 >
@@ -74,11 +74,15 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 |---|---|
 | Заморозить игру | `` ` `` (слева от 1) |
 | Перевести без паузы, в любой программе | ``Alt+` `` |
-| Перевести одно слово | левая кнопка мыши |
-| Выбрать несколько слов | правая кнопка мыши, затем Enter |
-| Обвести рамкой любой текст, хоть японский | зажать правую кнопку и обвести, затем Enter |
+| Выбрать слово или убрать его | щёлкнуть по нему, любой кнопкой мыши |
+| Выбрать фразу или любой текст, хоть японский | зажать кнопку мыши и обвести рамкой |
+| Перевести выбранное | Enter |
 | Отправить вопрос | Enter, ждать загрузки снимка не нужно |
 | Вернуться в игру | `` ` ``, Esc или ✕ |
+
+Слова и рамки можно сочетать в одном вопросе. Уже переведённое второй раз не спрашивается: просто выберите ещё слова и нажмите Enter.
+
+**HDR.** Если в Windows включён HDR, застывший кадр остаётся таким же ярким, как в игре. Но если сама игра захватывает экран целиком и выводит обычную картинку, монитор на мгновение переключит режим. Это заметно как короткий тёмный экран, и убрать его программа не может: помогает режим окна без рамки в настройках игры.
 
 **Другие языки и необычные шрифты.** Сама программа распознаёт только английский. Но любой другой текст, хоть японскую вывеску, можно обвести рамкой, и нейросеть прочитает его по картинке.
 
@@ -97,13 +101,20 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 Ответы приходят на языке интерфейса: на русском это перевод, на английском объяснение простыми английскими словами. Сменили язык — начните новый чат с новым промптом.
 
 ### В каких играх проверено
-Здесь работа строго проверена, в том числе вместе с ReShade (в Bloodborne):
-- Yakuza 0 Director's Cut
-- Bloodborne (порт на ПК)
-- Red Dead Redemption 2
-- Demon's Souls (порт на ПК)
+Протестировано в этих играх при разных условиях:
 
-На других одиночных играх в теории тоже всё должно работать.
+| Игра | При каких условиях |
+|---|---|
+| Yakuza 0 Director's Cut | полный экран, много диалогов, японские вывески |
+| Bloodborne | порт на ПК на основе эмулятора, с ReShade |
+| Red Dead Redemption 2 | субтитры на пёстром фоне |
+| Demon's Souls | версия для PS5 на эмуляторе |
+| MOUSE: P.I. For Hire | HDR через ReShade |
+| Thief: The Dark Project Remastered | игра захватывает весь экран, с ReShade |
+
+Какие трудности были в каждой и как они решились, написано в [GAMES.md](GAMES.md).
+
+В других играх и программах тоже в теории всё должно работать. Если нет, прошу вас прислать отчёт об ошибке: в настройках есть кнопка «Сообщить об ошибке».
 
 ### Важно знать
 - **Только одиночные игры.** Программа останавливает процесс игры. В сетевой игре из-за этого может оборваться соединение, а античит может выдать бан. Сетевые игры лучше сразу вписать в строку `no_freeze` в `settings.txt`.
@@ -115,7 +126,9 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 ### Приватность
 Программа работает полностью локально, на вашем компьютере. Она не собирает телеметрию и не передаёт никаких данных автору, у проекта даже нет своего сервера.
 
-Наружу уходит только ваш вопрос: снимок экрана, название окна и выбранные слова отправляются в ваш собственный чат Gemini. Там действуют правила конфиденциальности Google. На диск снимки не сохраняются.
+Наружу уходит только ваш вопрос: снимок экрана, название окна и выбранные слова отправляются в ваш собственный чат Gemini. Там действуют правила конфиденциальности Google.
+
+Снимки последних переводов в играх хранятся только у вас, в папке `bug-report`, чтобы их можно было приложить к отчёту об ошибке. Они занимают не больше 50 МБ, старые удаляются сами. Из других программ снимки не сохраняются. Отключить это можно строкой `screenshots_mb=0` в `settings.txt`.
 
 ### Отказ от ответственности
 Программа предоставляется «как есть» (AS IS), без каких-либо гарантий. Вы используете её на свой страх и риск. Автор не несёт ответственности за блокировки аккаунтов, баны в играх, потерю данных и любые иные последствия. Проект не связан с Google, Mozilla, Microsoft и издателями игр.
@@ -131,7 +144,7 @@ gh attestation verify Prismation.exe --repo 404diavol-dotcom/prismation-lens
 - **Игра сворачивается при переводе.** Так делают игры на SDL, например порт Bloodborne. Помогает переменная среды `SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0`. После этого перезапустите игру и её лаунчер.
 - **Игра зависает на паузе.** Поставьте в `settings.txt` значение `freeze_delay_ms=800`.
 - **Gemini не открывается.** Проверьте вход: правая кнопка по призме → «Открыть чат Gemini».
-- **Нашли ошибку?** Напишите в [Issues](https://github.com/404diavol-dotcom/prismation-lens/issues) и приложите `log.txt`. Только его: рядом лежат ваши личные данные.
+- **Нашли ошибку?** Нажмите в настройках «Сообщить об ошибке». Откроются форма на GitHub (для неё нужен аккаунт) и папка со снимками последних переводов и журналом `log.txt`. Перетащите в форму журнал и подходящий снимок. Сама программа ничего не отправляет. Отчёт увидят все, поэтому сначала проверьте, нет ли на снимке личного.
 
 ---
 
@@ -190,11 +203,15 @@ Moving from the old version? Unpack the new one over it and sign in to Google on
 |---|---|
 | Freeze the game | `` ` `` (left of 1) |
 | Look up a word in any program, without a pause | ``Alt+` `` |
-| Ask about one word | left mouse button |
-| Pick several words | right mouse button, then Enter |
-| Select any text with a frame, even Japanese | hold the right button and drag, then Enter |
+| Pick a word, or drop it | click it, with either mouse button |
+| Pick a phrase or any text, even Japanese | hold a mouse button and draw a frame |
+| Ask about your choice | Enter |
 | Send the question | Enter, no need to wait for the screenshot to upload |
 | Return to the game | `` ` ``, Esc or ✕ |
+
+You can mix words and frames in one question. Nothing is asked twice: just pick more words and press Enter.
+
+**HDR.** If HDR is on in Windows, the frozen frame stays as bright as the game itself. But if the game takes over the whole screen and shows an ordinary picture, the display switches modes for a moment. You see it as a short dark screen, and the program cannot remove it: borderless window mode in the game settings helps.
 
 **Other languages and unusual fonts.** The program itself reads only English. But you can draw a frame around any other text, even a Japanese sign, and the AI will read it from the picture.
 
@@ -211,13 +228,20 @@ Left-click the prism near the clock. Here you change the language, the keys, the
 Answers follow the interface language: in English you get an explanation in simple English, in Russian you get a translation. If you switch the language, start a new chat with the new prompt.
 
 ### Tested games
-Thoroughly tested here, including alongside ReShade (in Bloodborne):
-- Yakuza 0 Director's Cut
-- Bloodborne (PC port)
-- Red Dead Redemption 2
-- Demon's Souls (PC port)
+Tested in these games under different conditions:
 
-In theory, everything should work in other single-player games too.
+| Game | Under what conditions |
+|---|---|
+| Yakuza 0 Director's Cut | fullscreen, lots of dialogue, Japanese signs |
+| Bloodborne | PC port based on an emulator, with ReShade |
+| Red Dead Redemption 2 | subtitles over a busy background |
+| Demon's Souls | the PS5 version on an emulator |
+| MOUSE: P.I. For Hire | HDR through ReShade |
+| Thief: The Dark Project Remastered | takes over the whole screen, with ReShade |
+
+[GAMES.md](GAMES.md) tells what was tricky in each of them and how it was solved.
+
+In theory, everything should work in other games and programs too. If it does not, please send a bug report: there is a "Report a bug" button in the settings.
 
 ### Good to know
 - **Single-player games only.** The program stops the game's process. In an online game this can drop your connection, and an anti-cheat can ban you. It is best to list online games in the `no_freeze` line of `settings.txt` right away.
@@ -229,7 +253,9 @@ In theory, everything should work in other single-player games too.
 ### Privacy
 The program runs entirely on your own computer. It collects no telemetry and sends no data to the author; the project does not even have a server.
 
-The only thing that leaves your computer is your question: the screenshot, the window title and the selected words go to your own Gemini chat, where Google's privacy policy applies. Screenshots are not saved to disk.
+The only thing that leaves your computer is your question: the screenshot, the window title and the selected words go to your own Gemini chat, where Google's privacy policy applies.
+
+Pictures of your latest translations in games are kept only on your computer, in the `bug-report` folder, so that you can add them to a bug report. They take up to 50 MB, and the oldest are deleted automatically. Nothing is kept from other programs. To turn this off, set `screenshots_mb=0` in `settings.txt`.
 
 ### Disclaimer
 The program is provided "AS IS", without warranty of any kind, and you use it at your own risk. The author is not liable for account suspensions, bans in games, loss of data or any other consequences. The project is not affiliated with Google, Mozilla, Microsoft or any game publisher.
@@ -245,7 +271,7 @@ gh attestation verify Prismation.exe --repo 404diavol-dotcom/prismation-lens
 - **The game minimizes itself.** SDL games do this, the Bloodborne port for example. Set the environment variable `SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0`, then restart the game and its launcher.
 - **The game hangs when paused.** Set `freeze_delay_ms=800` in `settings.txt`.
 - **Gemini does not open.** Check that you are signed in: right-click the prism → "Open Gemini chat".
-- **Found a bug?** Write in [Issues](https://github.com/404diavol-dotcom/prismation-lens/issues) and attach `log.txt`. Only that file: your personal data is stored next to it.
+- **Found a bug?** Press "Report a bug" in the settings. It opens a form on GitHub (you need an account there) and a folder with pictures of your latest translations and `log.txt`. Drag the log and the right picture into the form. The program sends nothing by itself. Reports are public, so check the picture for anything personal first.
 
 ---
 

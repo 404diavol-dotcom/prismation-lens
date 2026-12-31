@@ -1,0 +1,38 @@
+name: Сообщить об ошибке / Report a bug
+description: Игра не заработала или что-то пошло не так / A game does not work or something went wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо, что помогаете! Пишите на русском или английском, коротко тоже можно.
+        Thank you for helping! Write in Russian or English, a few words are fine.
+  - type: input
+    id: game
+    attributes:
+      label: Игра или программа / Game or program
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Что случилось / What happened
+      placeholder: Нажала клавишу, картинка зависла, а звук остался / I pressed the key, the picture froze, the sound went on
+    validations:
+      required: true
+  - type: input
+    id: conditions
+    attributes:
+      label: Особые условия / Special conditions
+      placeholder: полный экран, эмулятор, ReShade, HDR… / fullscreen, emulator, ReShade, HDR…
+  - type: input
+    id: version
+    attributes:
+      label: Версия программы и Windows / Program and Windows version
+  - type: textarea
+    id: files
+    attributes:
+      label: Снимок и журнал / Picture and log
+      description: |
+        Кнопка «Сообщить об ошибке» в настройках открывает папку bug-report. Перетащите сюда log.txt и подходящий снимок. Отчёт увидят все, поэтому сначала посмотрите, нет ли на снимке личного.
+        The "Report a bug" button in the settings opens the bug-report folder. Drag log.txt and the right picture here. Reports are public, so check the picture for anything personal first.

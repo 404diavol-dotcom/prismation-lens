@@ -11,16 +11,19 @@ class WordLink
     public Rectangle[] Words;     // one box for every line of the phrase
     public float TranslationY;    // from the top of the page
     public long BornAt;
+    public PointF? End;           // the dot at the edge of the card
     public PointF[] Path;
     public Rectangle Area;
 }
 
-// Draws the lines. They stop at the edge of the card and never lie on the glass.
+// Draws the lines. They stop at the edge of the card and never lie on the glass or on other words.
+// If there is no clean way, the frame of the phrase and the dot on the card still share a colour.
 class WordLinks
 {
     const int DrawingMs = 420;
     const int DelayMs = 60;
-    const int PathSteps = 40;
+    const int PathSteps = 90;
+    const int CornerRadius = 26;
 
     // Calm colours of a spectrum, neighbours are easy to tell apart.
     static readonly Color[] Colors =
@@ -44,8 +47,6 @@ class WordLinks
     }
 
     public bool IsDrawing { get; private set; }
-
-    public IEnumerable<Rectangle> Words { get { return links.SelectMany(x => x.Words); } }
 
     // Returns false if nothing has changed.
     public bool Set(List<WordLink> fresh)
@@ -111,80 +112,102 @@ class WordLinks
 
     // ----- paths -----
 
-    // Call after every movement of the card. Page is the part of the card where the answer is visible.
-    public void Route(Rectangle card, Rectangle page, int screenWidth)
+    // While the card moves only the frames of the phrases stay.
+    public void HidePaths()
     {
         foreach (WordLink link in links)
         {
             RepaintPath(link);
             link.Path = null;
+            link.End = null;
             link.Area = Rectangle.Empty;
+        }
+    }
 
+    // Call when the card has stopped. Page is the part of the card where the answer is visible.
+    public void Route(Size screen, IEnumerable<Rectangle> texts, Rectangle card, Rectangle page)
+    {
+        HidePaths();
+        if (links.Count == 0 || card.IsEmpty)
+        {
+            return;
+        }
+        var router = new LinkRouter(screen, texts, card);
+        foreach (WordLink link in links)
+        {
             float y = page.Y + link.TranslationY;
             bool isScrolledAway = y < page.Y - 6 || y > page.Bottom + 6;
-            if (!card.IsEmpty && !isScrolledAway)
+            if (isScrolledAway)
             {
-                link.Path = PathTo(link, card, y, screenWidth);
-                link.Area = AreaOf(link.Path);
-                RepaintPath(link);
+                continue;
             }
+            List<PointF> corners = router.Find(link.Words, y);
+            bool isLeft = Boxes.Center(Boxes.Around(link.Words)).X < Boxes.Center(card).X;
+            link.Path = corners == null ? null : Smooth(corners);
+            link.End = corners == null ? new PointF(isLeft ? card.X - 6 : card.Right + 5, y) : corners.Last();
+            link.Area = AreaOf(link.Path ?? new[] { link.End.Value });
+            RepaintPath(link);
         }
     }
 
-    static PointF[] PathTo(WordLink link, Rectangle card, float y, int screenWidth)
+    // Rounds the corners and divides the way into equal steps, so the line can be drawn gradually.
+    static PointF[] Smooth(List<PointF> corners)
     {
-        bool fromLeft = ComesFromLeft(Boxes.Around(link.Words), card, screenWidth);
-        int direction = fromLeft ? 1 : -1;
-        var end = new PointF(fromLeft ? card.X - 6 : card.Right + 5, y);
-
-        Rectangle word = link.Words.OrderBy(x => Math.Abs(Boxes.Center(x).Y - y)).First();
-        bool isBeside = fromLeft ? word.Right + 14 < card.X : word.X - 14 > card.Right;
-        if (isBeside)
+        using (var shape = new GraphicsPath())
         {
-            // Leaves the corner of the frame and runs along the row without crossing other words.
-            float startY = y < Boxes.Center(word).Y ? word.Y - 5 : word.Bottom + 5;
-            var start = new PointF(fromLeft ? word.Right + 1 : word.X - 1, startY);
-            float gap = Math.Abs(end.X - start.X);
-            var leave = new PointF(start.X + direction * gap * 0.5f, start.Y);
-            var arrive = new PointF(end.X - direction * Math.Max(16, gap * 0.42f), end.Y);
-            return Curve(start, leave, arrive, end);
+            PointF start = corners[0];
+            for (int i = 1; i < corners.Count - 1; i++)
+            {
+                PointF corner = corners[i];
+                PointF before = Towards(corner, start, CornerRadius);
+                PointF after = Towards(corner, corners[i + 1], CornerRadius);
+                shape.AddLine(start, before);
+                shape.AddBezier(before, Between(before, corner, 0.67f), Between(after, corner, 0.67f), after);
+                start = after;
+            }
+            shape.AddLine(start, corners.Last());
+            shape.Flatten();
+            return EqualSteps(shape.PathPoints);
         }
-
-        // The word is above or below the card: go around its side.
-        var side = new PointF(fromLeft ? word.X - 6 : word.Right + 6, Boxes.Center(word).Y);
-        float turnX = fromLeft ? Math.Min(side.X - 30, end.X - 50) : Math.Max(side.X + 30, end.X + 50);
-        return Curve(side, new PointF(turnX, side.Y), new PointF(end.X - direction * 54, end.Y), end);
     }
 
-    // Usually the side nearest to the word, unless the card is too close to the edge of the screen.
-    static bool ComesFromLeft(Rectangle words, Rectangle card, int screenWidth)
+    static PointF[] EqualSteps(PointF[] line)
     {
-        const int room = 70;
-        bool isLeft = Boxes.Center(words).X < Boxes.Center(card).X;
-        if (isLeft)
+        float[] passed = new float[line.Length];
+        for (int i = 1; i < line.Length; i++)
         {
-            bool isTight = card.X < room && words.Right > card.X;
-            return !isTight;
+            passed[i] = passed[i - 1] + Length(line[i - 1], line[i]);
         }
-        return screenWidth - card.Right < room && words.X < card.Right;
-    }
-
-    static PointF[] Curve(PointF start, PointF leave, PointF arrive, PointF end)
-    {
         var points = new PointF[PathSteps + 1];
+        int part = 1;
         for (int i = 0; i <= PathSteps; i++)
         {
-            float t = i / (float)PathSteps;
-            float rest = 1 - t;
-            float a = rest * rest * rest;
-            float b = 3 * rest * rest * t;
-            float c = 3 * rest * t * t;
-            float d = t * t * t;
-            points[i] = new PointF(
-                a * start.X + b * leave.X + c * arrive.X + d * end.X,
-                a * start.Y + b * leave.Y + c * arrive.Y + d * end.Y);
+            float wanted = passed[line.Length - 1] * i / PathSteps;
+            while (part < line.Length - 1 && passed[part] < wanted)
+            {
+                part++;
+            }
+            float length = passed[part] - passed[part - 1];
+            float share = length > 0 ? (wanted - passed[part - 1]) / length : 0;
+            points[i] = Between(line[part - 1], line[part], share);
         }
         return points;
+    }
+
+    static PointF Towards(PointF from, PointF to, float distance)
+    {
+        float length = Length(from, to);
+        return length < 1 ? from : Between(from, to, Math.Min(0.5f, distance / length));
+    }
+
+    static PointF Between(PointF a, PointF b, float share)
+    {
+        return new PointF(a.X + (b.X - a.X) * share, a.Y + (b.Y - a.Y) * share);
+    }
+
+    static float Length(PointF a, PointF b)
+    {
+        return (float)Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
     }
 
     static Rectangle AreaOf(PointF[] path)
@@ -213,7 +236,7 @@ class WordLinks
         }
         for (int i = 0; i < links.Count; i++)
         {
-            if (links[i].Path != null && IsVisible(links[i], clip))
+            if (IsVisible(links[i], clip))
             {
                 PaintLink(g, links[i], Colors[i % Colors.Length]);
             }
@@ -230,30 +253,36 @@ class WordLinks
     {
         double age = (clock.ElapsedMilliseconds - link.BornAt) / (double)DrawingMs;
         double progress = Math.Max(0, Math.Min(1, age));
+        PaintFrames(g, link, Color.FromArgb((int)(200 * progress), color));
         int steps = (int)Math.Round(PathSteps * Motion.SlowDown(progress));
-        if (steps < 1)
+        if (link.Path != null && steps > 0)
         {
-            return;
+            PaintLine(g, link.Path, steps, color);
         }
+        if (link.End != null && steps == PathSteps)
+        {
+            PaintEnd(g, link.End.Value, color);
+        }
+    }
 
-        bool isComplete = steps == PathSteps;
-        PointF[] visible = isComplete ? link.Path : link.Path.Take(steps + 1).ToArray();
+    static void PaintFrames(Graphics g, WordLink link, Color color)
+    {
+        foreach (Rectangle word in link.Words)
+        {
+            Theme.OutlineRound(g, Rectangle.Inflate(word, 6, 5), 14, color, 1.8f);
+        }
+    }
+
+    static void PaintLine(Graphics g, PointF[] path, int steps, Color color)
+    {
+        PointF[] visible = path.Take(steps + 1).ToArray();
         using (var shadow = Theme.RoundPen(Theme.Black(105), 5.5f))
-        using (var glow = BeamPen(link.Path, color, 26, 62, 7f))
-        using (var beam = BeamPen(link.Path, color, 225, 245, 2.4f))
+        using (var glow = BeamPen(path, color, 26, 62, 7f))
+        using (var beam = BeamPen(path, color, 225, 245, 2.4f))
         {
             g.DrawLines(shadow, visible);
             g.DrawLines(glow, visible);
             g.DrawLines(beam, visible);
-        }
-        foreach (Rectangle word in link.Words)
-        {
-            Color edge = Color.FromArgb((int)(170 * progress), color);
-            Theme.OutlineRound(g, Rectangle.Inflate(word, 6, 5), 14, edge, 1.5f);
-        }
-        if (isComplete)
-        {
-            PaintEnd(g, link.Path[PathSteps], color);
         }
     }
 

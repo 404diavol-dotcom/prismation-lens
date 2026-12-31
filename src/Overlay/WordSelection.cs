@@ -3,136 +3,144 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 
-// The recognised words and the ones the user has chosen.
+// The recognised words, the ones the user has chosen, and the ones already translated on this frame.
 class WordSelection
 {
+    const int SmallestFrame = 12;
+
     public List<Word> All = new List<Word>();
-    public List<Word> Chosen = new List<Word>();
+    public readonly List<Word> Chosen = new List<Word>();
 
-    // A frame drawn by hand around something that was not recognised.
-    public Rectangle Region;
+    // Frames drawn by hand around text that was not recognised.
+    public readonly List<Rectangle> Frames = new List<Rectangle>();
 
-    public bool IsEmpty { get { return Chosen.Count == 0 && Region.IsEmpty; } }
+    // What the open card has already been asked about. It is not asked again.
+    readonly List<Word> asked = new List<Word>();
+    readonly List<Rectangle> askedFrames = new List<Rectangle>();
 
-    public Rectangle Area { get { return Chosen.Count > 0 ? Boxes.Around(Chosen) : Region; } }
+    public bool IsEmpty { get { return Chosen.Count == 0 && Frames.Count == 0; } }
+
+    public bool HasAsked { get { return asked.Count > 0 || askedFrames.Count > 0; } }
+
+    public Rectangle Area { get { return Boxes.Around(Chosen.Select(x => x.Box).Concat(Frames)); } }
+
+    // Everything that should stay visible beside the card.
+    public IEnumerable<Rectangle> Important
+    {
+        get { return Chosen.Concat(asked).Select(x => x.Box).Concat(Frames).Concat(askedFrames); }
+    }
 
     // ----- finding -----
 
     public Word At(Point point)
     {
-        return Nearest(point, 5, 5);
-    }
-
-    // A click slightly beside a word means this word.
-    public Word Near(Point point)
-    {
-        return At(point) ?? Nearest(point, 25, 15);
-    }
-
-    Word Nearest(Point point, int marginX, int marginY)
-    {
         return All
-            .Where(x => Rectangle.Inflate(x.Box, marginX, marginY).Contains(point))
+            .Where(x => Rectangle.Inflate(x.Box, 5, 5).Contains(point))
             .OrderBy(x => Boxes.Distance(x.Box, point))
             .FirstOrDefault();
     }
 
-    Word NearestInRow(Point point)
-    {
-        return All
-            .Where(x => point.Y >= x.Box.Top - 8 && point.Y <= x.Box.Bottom + 8)
-            .OrderBy(x => Math.Abs(Boxes.Center(x.Box).X - point.X))
-            .FirstOrDefault();
-    }
+    // ----- choosing: every action adds to the choice or takes away its own part, never the rest -----
 
-    // ----- choosing -----
-
-    public void Toggle(Word word)
+    // Returns false if there is nothing under the pointer.
+    public bool Click(Point point)
     {
+        if (Frames.RemoveAll(x => x.Contains(point)) > 0)
+        {
+            return true;
+        }
+        Word word = At(point);
+        if (word == null)
+        {
+            return false;
+        }
         if (!Chosen.Remove(word))
         {
             Chosen.Add(word);
         }
+        return true;
     }
 
+    // A frame adds the words inside it. If all of them are already chosen, it takes them away.
+    // If a good part of it was not recognised, Gemini reads the whole frame from the picture.
     public void ChooseInside(Rectangle frame)
     {
-        Chosen = All.Where(x => x.Box.IntersectsWith(frame)).ToList();
-    }
-
-    // Works like selecting text in a document: from the first word to the pointer.
-    public void ChooseFrom(Word first, Point pointer)
-    {
-        Word last = At(pointer) ?? NearestInRow(pointer);
-        if (last == null)
+        List<Word> inside = Inside(frame);
+        if (HasUnreadText(frame, inside))
         {
-            return;
+            Chosen.RemoveAll(inside.Contains);
+            if (frame.Width >= SmallestFrame && frame.Height >= SmallestFrame)
+            {
+                Frames.Add(frame);
+            }
         }
-        Chosen = first.Line == last.Line ? BetweenInLine(first, last) : BetweenLines(first, last);
-    }
-
-    List<Word> BetweenInLine(Word a, Word b)
-    {
-        int left = Math.Min(a.Box.X, b.Box.X);
-        int right = Math.Max(a.Box.X, b.Box.X);
-        return InLine(a.Line).Where(x => x.Box.X >= left && x.Box.X <= right).ToList();
-    }
-
-    List<Word> BetweenLines(Word first, Word last)
-    {
-        if (first.Box.Y > last.Box.Y)
+        else if (inside.All(Chosen.Contains))
         {
-            Word swap = first;
-            first = last;
-            last = swap;
+            Chosen.RemoveAll(inside.Contains);
         }
-
-        return LinesBetween(first.Line, last.Line)
-            .SelectMany(InLine)
-            .Where(x => x.Line != first.Line || x.Box.X >= first.Box.X)
-            .Where(x => x.Line != last.Line || x.Box.X <= last.Box.X)
-            .ToList();
-    }
-
-    // Lines of the same column. Text beside it is not a part of the sentence.
-    IEnumerable<int> LinesBetween(int upper, int lower)
-    {
-        Rectangle top = LineBox(upper);
-        Rectangle bottom = LineBox(lower);
-        Rectangle column = Rectangle.Union(top, bottom);
-        Func<int, bool> isBetween = line =>
+        else
         {
-            Rectangle box = LineBox(line);
-            int middle = Boxes.Center(box).Y;
-            return middle > top.Bottom && middle < bottom.Top && box.Left < column.Right && box.Right > column.Left;
-        };
-        return All
-            .Select(x => x.Line)
-            .Distinct()
-            .Where(x => x == upper || x == lower || isBetween(x))
-            .OrderBy(x => LineBox(x).Y)
-            .ToList();
+            Chosen.AddRange(inside.Except(Chosen).ToList());
+        }
     }
 
-    IEnumerable<Word> InLine(int line)
+    static bool HasUnreadText(Rectangle frame, List<Word> inside)
     {
-        return All.Where(x => x.Line == line).OrderBy(x => x.Box.X);
+        if (inside.Count == 0)
+        {
+            return true;
+        }
+        Rectangle read = Boxes.Around(inside.Select(x => x.Box));
+        return read.Width * 2 < frame.Width || read.Height * 3 < frame.Height;
     }
 
-    Rectangle LineBox(int line)
+    // A neighbour that the frame has only touched does not count.
+    public List<Word> Inside(Rectangle frame)
     {
-        return Boxes.Around(InLine(line));
+        return All.Where(x => IsMostlyInside(x.Box, frame)).ToList();
+    }
+
+    static bool IsMostlyInside(Rectangle box, Rectangle frame)
+    {
+        Rectangle shared = Rectangle.Intersect(box, frame);
+        return shared.Width * 2 > box.Width && shared.Height * 5 > box.Height * 2;
+    }
+
+    // ----- asking -----
+
+    // These have gone to Gemini. Anything chosen after them stays chosen.
+    public void MarkAsked(List<Word> words, List<Rectangle> frames)
+    {
+        asked.AddRange(words.Except(asked).ToList());
+        askedFrames.AddRange(frames.Except(askedFrames).ToList());
+        Chosen.RemoveAll(words.Contains);
+        Frames.RemoveAll(frames.Contains);
     }
 
     // ----- showing -----
 
-    // Neighbours in a line get one highlight instead of many small ones.
+    public bool IsMarked(Word word)
+    {
+        return Chosen.Contains(word) || asked.Contains(word);
+    }
+
     public IEnumerable<Rectangle> Highlights()
     {
-        foreach (var line in Chosen.GroupBy(x => x.Line))
+        return RowsOf(Chosen).Concat(Frames);
+    }
+
+    public IEnumerable<Rectangle> AskedHighlights()
+    {
+        return RowsOf(asked).Concat(askedFrames);
+    }
+
+    // Neighbours in a line get one highlight instead of many small ones.
+    IEnumerable<Rectangle> RowsOf(List<Word> words)
+    {
+        foreach (var line in words.GroupBy(x => x.Line))
         {
             Rectangle joined = Rectangle.Empty;
-            foreach (Word word in InLine(line.Key))
+            foreach (Word word in All.Where(x => x.Line == line.Key).OrderBy(x => x.Box.X))
             {
                 if (line.Contains(word))
                 {

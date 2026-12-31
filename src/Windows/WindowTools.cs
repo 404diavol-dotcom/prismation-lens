@@ -40,6 +40,14 @@ static class WindowTools
         return Win32.IsZoomed(window) && (Win32.GetWindowStyle(window, styleIndex) & titleBar) == titleBar;
     }
 
+    // A game in exclusive fullscreen owns the screen itself, past Windows.
+    public static bool IsScreenOwnedByGame()
+    {
+        const int runningFullscreenDirect3D = 3;
+        int state;
+        return Win32.SHQueryUserNotificationState(out state) == 0 && state == runningFullscreenDirect3D;
+    }
+
     public static bool IsActive(IntPtr window)
     {
         return Win32.GetForegroundWindow() == window;

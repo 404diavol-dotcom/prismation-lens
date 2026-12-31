@@ -151,11 +151,11 @@ static class Program
 
     static void SaveScreen(string path)
     {
-        using (Bitmap picture = DesktopDuplication.Grab(Screen.PrimaryScreen))
+        using (CapturedFrame frame = DesktopDuplication.Grab(Screen.PrimaryScreen))
         {
-            if (picture != null)
+            if (frame != null)
             {
-                picture.Save(path);
+                frame.Picture.Save(path);
             }
         }
     }

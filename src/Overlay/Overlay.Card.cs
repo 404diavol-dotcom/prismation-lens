@@ -47,6 +47,7 @@ partial class Overlay
 
     Rectangle chosenArea;
     bool hasManyPhrases;
+    int askedPhrases;
     bool growsUp;
     int anchorTop, anchorBottom;
 
@@ -107,15 +108,22 @@ partial class Overlay
         failure = null;
         state = CardState.Preparing;
         preparingFrames = 0;
-        isSizedByUser = false;
         isGrowing = false;
         ForgetPagePictures();
         links.Clear();
 
         chosenArea = area;
-        hasManyPhrases = phrases > 1;
-        int expected = HeaderHeight + Inset + 110 + 118 * phrases;
-        Rectangle place = PlaceForCard(Math.Max(MinCardHeight, Math.Min(Height - 2 * ScreenMargin, expected)));
+        hasManyPhrases = phrases > 1 || selection.HasAsked;
+        askedPhrases += phrases;
+        int expected = Math.Min(Height - 2 * ScreenMargin, HeaderHeight + Inset + 110 + 118 * askedPhrases);
+        if (CanStay(expected))
+        {
+            preparing.Start();
+            Invalidate();
+            return;
+        }
+
+        Rectangle place = PlaceForCard(Math.Max(MinCardHeight, expected));
         growsUp = place.Bottom <= area.Top;
         anchorTop = place.Y;
         anchorBottom = place.Bottom;
@@ -125,6 +133,20 @@ partial class Overlay
         growTo = card;
         preparing.Start();
         Invalidate();
+    }
+
+    // The next question opens on the same place: the eyes do not have to look for the card again.
+    // But only if all the answers will fit there without covering what was chosen.
+    bool CanStay(int expected)
+    {
+        if (!HasCard)
+        {
+            return false;
+        }
+        int top = growsUp ? anchorBottom - expected : Math.Min(anchorTop, Height - ScreenMargin - expected);
+        var grown = new Rectangle(card.X, top, card.Width, Math.Max(expected, card.Height));
+        Rectangle covered = Rectangle.Inflate(Rectangle.Union(grown, card), 4, 4);
+        return top >= ScreenMargin && !selection.Important.Any(covered.IntersectsWith);
     }
 
     // The question is ready: the page takes its place on the card.
@@ -198,9 +220,14 @@ partial class Overlay
 
     void RouteLinks()
     {
+        if (hold != Hold.None || isGrowing)
+        {
+            links.HidePaths();
+            return;
+        }
         Rectangle visible = PageAreaIn(card);
         visible.Height -= fieldHeight;
-        links.Route(card, visible, Width);
+        links.Route(ClientSize, selection.All.Select(x => x.Box), card, visible);
     }
 
     // ----- place and size -----
@@ -249,7 +276,8 @@ partial class Overlay
         placer.Avoid(selection.All.Select(x => x.Box));
         if (hasManyPhrases)
         {
-            placer.Avoid(selection.Chosen.Select(x => x.Box), 25);
+            placer.Avoid(selection.Important, 25);
+            placer.KeepLinesClear(selection.Important);
         }
 
         Rectangle best = Rectangle.Empty;

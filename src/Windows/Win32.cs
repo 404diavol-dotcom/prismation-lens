@@ -26,6 +26,7 @@ static class Win32
     public enum Show
     {
         Hide = 0,
+        Minimized = 6,
         Restored = 9
     }
 
@@ -110,6 +111,9 @@ static class Win32
 
     [DllImport("user32.dll")]
     public static extern bool SetProcessDPIAware();
+
+    [DllImport("shell32.dll")]
+    public static extern int SHQueryUserNotificationState(out int state);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     public static extern int SetCurrentProcessExplicitAppUserModelID(string id);

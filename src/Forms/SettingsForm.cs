@@ -8,7 +8,7 @@ using System.Windows.Forms;
 class SettingsForm : CardForm
 {
     const int FormWidth = 560;
-    const int FormHeight = 858;
+    const int FormHeight = 902;
     const int Rim = 28;
     const int GlassRadius = 36;
     const int Side = 38;
@@ -22,7 +22,7 @@ class SettingsForm : CardForm
         new Rectangle(Side, 92, PanelWidth, 158),
         new Rectangle(Side, 262, PanelWidth, 212),
         new Rectangle(Side, 486, PanelWidth, 178),
-        new Rectangle(Side, 742, PanelWidth, 86)
+        new Rectangle(Side, 742, PanelWidth, 130)
     };
 
     static readonly Rectangle ChatBox = new Rectangle(TextLeft, 324, 300, 36);
@@ -77,6 +77,8 @@ class SettingsForm : CardForm
         AddButton("Сохранить", "Save", new Rectangle(Side + PanelWidth - 150, 690, 150, 40), SaveAndClose).IsPrimary = true;
         AddLanguageButtons(FormWidth - 72, Rim + 6);
         Controls.Add(new SiteLink { Left = TextLeft, Top = 772, Width = TextWidth });
+
+        AddButton("Сообщить об ошибке", "Report a bug", new Rectangle((FormWidth - 210) / 2, 826, 210, 36), BugReport.Open);
 
         EnableGlassInput();
         CaptureScreen();

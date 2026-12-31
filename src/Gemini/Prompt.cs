@@ -6,7 +6,7 @@ using System.Linq;
 // The text that goes to Gemini together with the screenshot.
 static class Prompt
 {
-    // Phrases are what the user chose. An empty list means a frame drawn by hand around unread text.
+    // Phrases are what the user chose. An empty one means a frame drawn by hand around unread text.
     public static string Build(string place, bool isGame, List<string> phrases, bool chatHasRules)
     {
         // The format goes with every question, so it works in any chat, and short answers come faster.
@@ -23,52 +23,29 @@ static class Prompt
 
     static string What(List<string> phrases)
     {
-        string selected = Language.Pick("Выделено: ", "Selected: ");
-        if (phrases.Count == 0)
-        {
-            return selected + Language.Pick(
-                "слово в центре красной рамки на скриншоте, прочитай его сам",
-                "the word in the middle of the red frame on the screenshot, read it yourself");
-        }
-        return selected + string.Join(" | ", phrases) + "\n" + Language.Pick(
-            "(Распознано автоматически. Если в красной рамке на скриншоте написано иначе, верь скриншоту.)",
-            "(Recognised automatically. If the red frame on the screenshot says something else, trust the screenshot.)");
+        var texts = phrases.Select((x, i) => x != "" ? x : InFrame(phrases.Count > 1 ? " " + (i + 1) : ""));
+        return Language.Pick("Переведи только выделенное: ", "Explain only the selection: ") + string.Join(" | ", texts) + "\n"
+            + Language.Pick(
+                "Если в красной рамке на скриншоте написано иначе, верь скриншоту.",
+                "If the red frame on the screenshot says something else, trust the screenshot.");
+    }
+
+    static string InFrame(string number)
+    {
+        return Language.Pick("текст в красной рамке" + number + ", прочитай сам", "text in the red frame" + number + ", read it yourself");
     }
 
     static string Format(bool isSeveral)
     {
-        return isSeveral ? FormatForSeveral() : FormatForOne();
-    }
-
-    static string FormatForOne()
-    {
-        return Language.Pick(
-            "Отвечай сразу, без рассуждений, не длиннее 40 слов, только в этом виде (важнее прежнего формата):\n"
-                + "## перевод выделенного в этом контексте, 1–6 слов\n\n"
-                + "слово [IPA] (русская транскрипция)\n\n"
-                + "пояснение до 12 слов, только если без него непонятно\n\n"
-                + "> до 3 других значений через точку с запятой",
-            "Answer in simple English at once, without reasoning, in up to 40 words, only in this form (this overrides the earlier format):\n"
-                + "## meaning of the selection in this context, 1–6 simple words\n\n"
-                + "word [IPA] (simple respelling)\n\n"
-                + "explanation of up to 12 words, only if it is unclear without one\n\n"
-                + "> up to 3 other meanings separated by semicolons");
-    }
-
-    static string FormatForSeveral()
-    {
-        return Language.Pick(
-            "Здесь несколько отдельных слов или фраз, они разделены знаком | и обведены по отдельности. "
-                + "Переведи каждую сама по себе, не объясняй, что они не связаны. "
-                + "Отвечай сразу, без рассуждений, и для каждой по порядку пиши свой отдельный блок (важнее прежнего формата), "
-                + "никогда не объединяй их в одну строку:\n"
+        string several = Language.Pick(
+            "Между | отдельные слова и фразы: для каждой по порядку свой такой блок.\n",
+            "Separate words and phrases are divided by |: write such a block for each one, in order.\n");
+        return (isSeveral ? several : "") + Language.Pick(
+            "Ответь сразу, без рассуждений, только в этом виде (важнее прежнего формата):\n"
                 + "## перевод в этом контексте, 1–6 слов\n\n"
                 + "слово [IPA] (русская транскрипция)\n\n"
                 + "> до 3 других значений через точку с запятой",
-            "These are several separate words or phrases, divided by | and outlined separately. "
-                + "Explain each one on its own, do not explain that they are unrelated. "
-                + "Answer in simple English at once, without reasoning, and write a separate block for each one in order "
-                + "(this overrides the earlier format), never join them into one line:\n"
+            "Answer in simple English at once, without reasoning, only in this form (this overrides the earlier format):\n"
                 + "## meaning in this context, 1–6 simple words\n\n"
                 + "word [IPA] (simple respelling)\n\n"
                 + "> up to 3 other meanings separated by semicolons");

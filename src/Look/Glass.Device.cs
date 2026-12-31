@@ -5,7 +5,7 @@ using P = System.IntPtr;
 
 sealed partial class Glass
 {
-    sealed class GpuCore
+    internal sealed class GpuCore
     {
         [DllImport("d3d11.dll")] static extern int D3D11CreateDevice(P gpu, int type, P software, int flags, P levels, int count, int sdk, out P device, out int level, out P context);
         public delegate int CreateSampler(P device, int[] desc, out P sampler);
@@ -123,8 +123,8 @@ sealed partial class Glass
             Fn<Set>(Ctx, 70)(Ctx, 0, 1, ref s);
             createTex = Fn<Create>(Device, 5);
 
-            Check(Fn<Create>(Device, 3)(Device, new[] { 272, 0, 4, 0, 0, 0 }, P.Zero, out Constants));
-            Check(Fn<Create>(Device, 3)(Device, new[] { 448, 0, 4, 0, 0, 0 }, P.Zero, out BlurConstants));
+            Constants = ConstantBuffer(272);
+            BlurConstants = ConstantBuffer(448);
             SetConstFn = Fn<Set>(Ctx, 71);
             SetTexturesFn = Fn<Set>(Ctx, 67);
             SetTargetFn = Fn<SetU>(Ctx, 68);
@@ -148,6 +148,13 @@ sealed partial class Glass
                     Check(Fn<Compile>(Device, 18)(Device, (P)ptr, (P)data.Length, P.Zero, out shader));
                 return shader;
             }
+        }
+
+        public P ConstantBuffer(int bytes)
+        {
+            P buffer;
+            Check(Fn<Create>(Device, 3)(Device, new[] { bytes, 0, 4, 0, 0, 0 }, P.Zero, out buffer));
+            return buffer;
         }
 
         public P Texture(int w, int h, int flags, int format)

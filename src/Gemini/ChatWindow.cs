@@ -129,10 +129,10 @@ class ChatWindow : BrowserWindow
     }
 
     // Serialize the screenshot on the encoding worker, outside the WebView2 thread.
-    public static string PrepareQuestion(int question, string text, string pngAsBase64)
+    public static string PrepareQuestion(int question, string text, string imageAsBase64)
     {
         var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-        return serializer.Serialize(new { type = "ask", question, text, image = pngAsBase64 });
+        return serializer.Serialize(new { type = "ask", question, text, image = imageAsBase64 });
     }
 
     public void Send(string json)

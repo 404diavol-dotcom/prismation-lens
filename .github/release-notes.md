@@ -1,15 +1,23 @@
 **Русский**
-- Новое стекло на видеокарте (Direct3D 11): сглаженные углы, блики и след от щелчка. След можно отключить в настройках.
-- Карточку можно двигать, даже пока готовится ответ.
-- Распознавание слов занимает меньше памяти, а после возврата в игру программа меньше нагружает компьютер.
-- Настройки, меню и уведомления выглядят так же, как карточка.
-- «ё» больше не вызывает перевод в ChatGPT и Codex.
-- Обновляетесь с 1.3.0? Распакуйте новую версию поверх старой, входить в Google заново не нужно.
+- Новая кнопка «Сообщить об ошибке» в настройках: открывает форму и папку со снимками последних переводов. Снимки хранятся только у вас, до 50 МБ, и никуда не отправляются сами.
+- Список проверенных игр: с эмуляторами, ReShade и HDR.
+- Выбирать стало проще: щёлкните по словам или обведите текст рамкой, любой кнопкой мыши, и нажмите Enter. Слова и рамки можно сочетать.
+- Выбор больше не сбрасывается сам, а уже переведённое не спрашивается второй раз.
+- Карточка и линии не закрывают нужный текст.
+- HDR: застывший кадр остаётся таким же ярким, как в игре.
+- Исправлен старый кадр в играх, которые захватывают весь экран, например в Thief.
+- Если после перевода картинка в игре зависла, программа попробует её разбудить.
+- Промпт стал короче, а снимок легче.
+- Обновляетесь? Распакуйте новую версию поверх старой, входить в Google заново не нужно.
 
 **English**
-- New glass drawn by the graphics card (Direct3D 11): smooth corners, highlights and a click imprint. You can turn the imprint off in the settings.
-- The card can be moved even while the answer is on its way.
-- Word recognition takes less memory, and the program loads the computer less once you are back in the game.
-- Settings, menu and messages now match the card.
-- The tilde key no longer starts a translation in ChatGPT and Codex.
-- Updating from 1.3.0? Unpack the new version over the old one, no need to sign in to Google again.
+- A new "Report a bug" button in the settings: it opens a form and a folder with pictures of your latest translations. They stay on your computer, take up to 50 MB and are never sent by themselves.
+- A list of tested games: with emulators, ReShade and HDR.
+- Picking is simpler: click words or draw a frame around text, with either mouse button, and press Enter. You can mix words and frames.
+- Your choice no longer resets by itself, and nothing is asked twice.
+- The card and the lines keep clear of the text you need.
+- HDR: the frozen frame stays as bright as the game itself.
+- Fixed an old frame in games that take over the whole screen, such as Thief.
+- If the game's picture hangs after a translation, the program tries to wake it.
+- The prompt is shorter and the screenshot is lighter.
+- Updating? Unpack the new version over the old one, no need to sign in to Google again.

@@ -18,11 +18,13 @@ partial class Overlay
 
     static readonly Size TranslateButtonSize = new Size(204, 48);
 
-    // Choosing words.
-    Word hovered, firstWord;
+    // Choosing words. A stroke is a click or a frame, from the press to the release.
+    const int ClickSlack = 8;
+    Word hovered;
     Point pressedAt, pointer;
-    Point? earlyClick;
-    bool isChoosing, hasMoved;
+    MouseButtons choosingButton;
+    bool isChoosing;
+    readonly List<Tuple<Point, Point>> earlyStrokes = new List<Tuple<Point, Point>>();
     Rectangle translateButton;
     Bitmap buttonGlass;
     bool isTranslateHovered, isCloseHovered, isFailureButtonHovered;
@@ -53,25 +55,13 @@ partial class Overlay
             return;
         }
 
-        if (e.Button == MouseButtons.Left && !isChoosing)
+        if (translateButton.Contains(e.Location))
         {
-            if (translateButton.Contains(e.Location))
-            {
-                AskChosen();
-            }
-            else if (isRecognised)
-            {
-                AskAt(e.Location);
-            }
-            else
-            {
-                earlyClick = e.Location;
-                hint = Language.Pick("Сейчас переведу это слово…", "Translating this word in a moment…");
-                Invalidate();
-            }
+            AskChosen();
         }
-        if (e.Button == MouseButtons.Right && isRecognised)
+        else if (!isChoosing && (e.Button == MouseButtons.Left || e.Button == MouseButtons.Right))
         {
+            choosingButton = e.Button;
             StartChoosing(e.Location);
         }
     }
@@ -96,13 +86,9 @@ partial class Overlay
         }
         if (isChoosing)
         {
+            InvalidateDrawnFrame();
             pointer = e.Location;
-            hasMoved |= Math.Abs(pointer.X - pressedAt.X) + Math.Abs(pointer.Y - pressedAt.Y) > 6;
-            if (hasMoved)
-            {
-                UpdateChoice();
-                Invalidate();
-            }
+            InvalidateDrawnFrame();
             return;
         }
         UpdateHoveredWord(e.Location);
@@ -115,7 +101,7 @@ partial class Overlay
         {
             ReleaseCard(e.Location);
         }
-        if (e.Button == MouseButtons.Right && isChoosing)
+        if (isChoosing && e.Button == choosingButton)
         {
             FinishChoosing(e.Location);
         }
@@ -249,55 +235,45 @@ partial class Overlay
 
     void StartChoosing(Point point)
     {
-        HideTranslateButton();
         isChoosing = true;
-        hasMoved = false;
         pressedAt = pointer = point;
-        firstWord = selection.At(point);
-        Invalidate();
-    }
-
-    // From a word it works like selecting text, from an empty place like a frame.
-    void UpdateChoice()
-    {
-        if (firstWord != null)
-        {
-            selection.ChooseFrom(firstWord, pointer);
-        }
-        else
-        {
-            selection.ChooseInside(Boxes.Between(pressedAt, pointer));
-        }
     }
 
     void FinishChoosing(Point point)
     {
+        InvalidateDrawnFrame();
         isChoosing = false;
-        pointer = point;
-        if (IsPreparing)
+        if (!isRecognised)
         {
-            return;
+            earlyStrokes.Add(Tuple.Create(pressedAt, point));
+            hint = Language.Pick("Выделение запомнено, дочитываю экран…", "Got it, still reading the screen…");
+            Invalidate();
         }
+        else if (!IsPreparing)
+        {
+            Choose(pressedAt, point);
+            ShowChoice();
+        }
+    }
 
-        selection.Region = Rectangle.Empty;
-        if (hasMoved)
+    // A hand may shake during a click, so a tiny frame or one inside a single word is a click too.
+    void Choose(Point from, Point to)
+    {
+        Word word = selection.At(from);
+        bool isShort = Math.Abs(to.X - from.X) <= ClickSlack && Math.Abs(to.Y - from.Y) <= ClickSlack;
+        bool isInOneWord = word != null && word == selection.At(to);
+        if (isShort || isInOneWord)
         {
-            UpdateChoice();
-            Rectangle drawn = Boxes.Between(pressedAt, pointer);
-            if (selection.Chosen.Count == 0 && drawn.Width > 8 && drawn.Height > 8)
-            {
-                selection.Region = drawn;
-            }
-        }
-        else if (firstWord != null)
-        {
-            selection.Toggle(firstWord);
+            selection.Click(from);
         }
         else
         {
-            selection.Chosen.Clear();
+            selection.ChooseInside(Boxes.Between(from, to));
         }
+    }
 
+    void ShowChoice()
+    {
         HideTranslateButton();
         if (!selection.IsEmpty)
         {
@@ -305,6 +281,20 @@ partial class Overlay
             TakeKeyboard();
         }
         Invalidate();
+    }
+
+    // The frame that is being drawn now.
+    Rectangle DrawnFrame { get { return isChoosing ? Boxes.Between(pressedAt, pointer) : Rectangle.Empty; } }
+
+    // Repaints the frame and the words it has reached, not the whole screen.
+    void InvalidateDrawnFrame()
+    {
+        Rectangle frame = DrawnFrame;
+        foreach (Word word in selection.Inside(frame))
+        {
+            frame = Rectangle.Union(frame, word.Box);
+        }
+        Invalidate(Rectangle.Inflate(frame, 14, 14));
     }
 
     // Enter for the chosen words must come here, although the open page has the keyboard.
@@ -322,38 +312,26 @@ partial class Overlay
 
     // ----- asking -----
 
-    void AskAt(Point point)
-    {
-        Word word = selection.Near(point);
-        if (word == null)
-        {
-            // No words here: send a frame around the pointer, Gemini will read it.
-            Ask(new List<Word>(), Rectangle.Intersect(new Rectangle(point.X - 70, point.Y - 24, 140, 48), ClientRectangle));
-            return;
-        }
-        bool isOneOfMany = selection.Chosen.Count > 1 && selection.Chosen.Contains(word) && !IsCardOpen;
-        Ask(isOneOfMany ? selection.Chosen : new List<Word> { word }, Rectangle.Empty);
-    }
-
     void AskChosen()
     {
-        if (!IsPreparing && !isChoosing && !translateButton.IsEmpty && !selection.IsEmpty)
+        if (IsPreparing || isChoosing || translateButton.IsEmpty || selection.IsEmpty)
         {
-            Ask(selection.Chosen, selection.Region);
+            return;
         }
-    }
-
-    void Ask(List<Word> words, Rectangle region)
-    {
-        selection.Chosen = new List<Word>(words);
-        selection.Region = words.Count > 0 ? Rectangle.Empty : region;
         hovered = null;
         HideTranslateButton();
         Invalidate();
         if (Asked != null)
         {
-            Asked(words, selection.Area);
+            Asked(new List<Word>(selection.Chosen), new List<Rectangle>(selection.Frames), selection.Area);
         }
+    }
+
+    // Called when the question has left. Until then the same words can still be changed.
+    public void MarkAsked(List<Word> words, List<Rectangle> frames)
+    {
+        selection.MarkAsked(words, frames);
+        Invalidate();
     }
 
     // ----- the "Translate" button beside the chosen words -----
@@ -485,6 +463,7 @@ partial class Overlay
         {
             Cursor.Position = PointToScreen(drawnPointer);
         }
+        RouteLinks();
         InvalidateWithShadow(card);
 
         if (IsPageHidden && resized)
@@ -508,6 +487,7 @@ partial class Overlay
             HideSystemPointer(false);
             hold = Hold.None;
             settling.Stop();
+            RouteLinks();
             Invalidate();
             if (IsPageHidden)
             {

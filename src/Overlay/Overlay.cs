@@ -25,9 +25,14 @@ partial class Overlay : Form
     // The user wants to return to the game.
     public Action Dismissed;
     public Action CardButtonClicked;
-    public Action<List<Word>, Rectangle> Asked;
+    // Chosen words, frames around unread text, and the area of both.
+    public Action<List<Word>, List<Rectangle>, Rectangle> Asked;
 
-    readonly Bitmap darkFrame;
+    // An HDR frame is shown by the graphics card, an ordinary one is painted from its own copy,
+    // because the recogniser reads the original at the same time.
+    readonly HdrPicture hdrFrame;
+    HdrCanvas hdrCanvas;
+    Bitmap paintedFrame;
     readonly Glass glass;
     readonly int density;
     readonly WordSelection selection = new WordSelection();
@@ -40,14 +45,14 @@ partial class Overlay : Form
     Bitmap hintGlass;
     string drawnHint;
 
-    public Overlay(Bitmap frame, Rectangle screen, int density, Size cardSize, bool cursorImprint = true)
+    public Overlay(CapturedFrame captured, Rectangle screen, int density, Size cardSize, bool cursorImprint = true)
     {
         this.density = density;
         CardSize = cardSize;
-        Frame = frame;
-        glass = new Glass(frame) { ImprintsEnabled = cursorImprint };
+        Frame = captured.Picture;
+        hdrFrame = captured.Hdr;
+        glass = new Glass(Frame) { ImprintsEnabled = cursorImprint };
         glass.PrepareImprints();
-        darkFrame = Darken(frame);
         links = new WordLinks(Invalidate);
 
         Text = "PrismationOverlay";
@@ -56,13 +61,38 @@ partial class Overlay : Form
         Bounds = screen;
         TopMost = true;
         ShowInTaskbar = false;
-        DoubleBuffered = true;
+        SetStyle(ControlStyles.Opaque | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true);
         KeyPreview = true;
         Cursor = Cursors.Default;
 
         preparing.Tick += (sender, e) => AnimatePreparing();
         frameTimer.Tick += (sender, e) => DrawFrame();
         settling.Tick += (sender, e) => FinishResizeStep();
+    }
+
+    // The window gets its picture before it is shown, so nothing flashes.
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        if (hdrFrame != null)
+        {
+            try
+            {
+                hdrCanvas = new HdrCanvas(Handle, hdrFrame);
+                hdrCanvas.Paint(ClientRectangle, PaintInterface);
+            }
+            catch (Exception error)
+            {
+                Log.Write("hdr canvas: " + error.Message);
+                if (hdrCanvas != null) hdrCanvas.Dispose();
+                hdrCanvas = null;
+            }
+        }
+        if (hdrCanvas == null)
+        {
+            paintedFrame = CopyForPainting(Frame);
+            DoubleBuffered = true;
+        }
     }
 
     public List<Word> Words { get { return selection.All; } }
@@ -82,29 +112,22 @@ partial class Overlay : Form
         isRecognised = true;
         hint = error ?? (words.Count > 0
             ? Language.Pick(
-                "[ЛКМ] перевести слово   [ПКМ] выбрать несколько   [Esc] в игру",
-                "[LMB] translate a word   [RMB] select several   [Esc] back to game")
+                "Щёлкните по словам или обведите рамкой   [Enter] перевести   [Esc] в игру",
+                "Click words or draw a frame   [Enter] translate   [Esc] back to game")
             : Language.Pick(
-                "Слов не нашлось. Кликните по нужному месту: Gemini прочитает сам  [Esc] в игру",
-                "No words found. Click the spot and Gemini will read it  [Esc] back to game"));
-        Invalidate();
-
-        if (earlyClick != null)
-        {
-            Point point = earlyClick.Value;
-            earlyClick = null;
-            AskAt(point);
-        }
+                "Слов не нашлось. Обведите нужное место: Gemini прочитает сам  [Esc] в игру",
+                "No words found. Draw a frame and Gemini will read it  [Esc] back to game"));
+        earlyStrokes.ForEach(x => Choose(x.Item1, x.Item2));
+        earlyStrokes.Clear();
+        ShowChoice();
     }
 
-    static Bitmap Darken(Bitmap frame)
+    static Bitmap CopyForPainting(Bitmap frame)
     {
         var picture = new Bitmap(frame.Width, frame.Height, PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(picture))
-        using (var brush = new SolidBrush(Color.FromArgb(56, 7, 7, 7)))
         {
             g.DrawImage(frame, new Rectangle(Point.Empty, frame.Size), 0, 0, frame.Width, frame.Height, GraphicsUnit.Pixel);
-            g.FillRectangle(brush, 0, 0, picture.Width, picture.Height);
         }
         return picture;
     }
@@ -118,31 +141,55 @@ partial class Overlay : Form
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        var g = e.Graphics;
-        PaintFrame(g, e.ClipRectangle);
+        if (hdrCanvas != null)
+        {
+            PaintHdr(e.ClipRectangle);
+            return;
+        }
+        PaintFrame(e.Graphics, e.ClipRectangle);
+        PaintInterface(e.Graphics);
+    }
+
+    void PaintInterface(Graphics g)
+    {
+        Rectangle clip = Rectangle.Round(g.VisibleClipBounds);
         Theme.Smooth(g);
-        PaintWords(g, e.ClipRectangle);
+        PaintWords(g, clip);
         PaintTranslateButton(g);
         if (HasCard)
         {
             PaintCard(g);
-            links.Paint(g, e.ClipRectangle, card, 2 * CornerRadius);
+            links.Paint(g, clip, card, 2 * CornerRadius);
         }
         PaintPointer(g);
         PaintHint(g);
+    }
+
+    // If the graphics card fails, the user goes back to the game instead of looking at a dead window.
+    void PaintHdr(Rectangle area)
+    {
+        try
+        {
+            hdrCanvas.Paint(area, PaintInterface);
+        }
+        catch (Exception error)
+        {
+            Log.Write("hdr canvas: " + error.Message);
+            BeginInvoke(Dismissed);
+        }
     }
 
     void PaintFrame(Graphics g, Rectangle clip)
     {
         g.CompositingMode = CompositingMode.SourceCopy;
         g.InterpolationMode = InterpolationMode.NearestNeighbor;
-        if (darkFrame.Size == ClientSize)
+        if (paintedFrame.Size == ClientSize)
         {
-            g.DrawImage(darkFrame, clip, clip.X, clip.Y, clip.Width, clip.Height, GraphicsUnit.Pixel);
+            g.DrawImage(paintedFrame, clip, clip.X, clip.Y, clip.Width, clip.Height, GraphicsUnit.Pixel);
         }
         else
         {
-            g.DrawImage(darkFrame, ClientRectangle, 0, 0, darkFrame.Width, darkFrame.Height, GraphicsUnit.Pixel);
+            g.DrawImage(paintedFrame, ClientRectangle, 0, 0, paintedFrame.Width, paintedFrame.Height, GraphicsUnit.Pixel);
         }
         g.CompositingMode = CompositingMode.SourceOver;
         g.InterpolationMode = InterpolationMode.Default;
@@ -155,36 +202,30 @@ partial class Overlay : Form
             foreach (Word word in selection.All)
             {
                 Rectangle box = word.Box;
-                if (clip.IntersectsWith(Rectangle.Inflate(box, 4, 8)) && !selection.Chosen.Contains(word))
+                if (clip.IntersectsWith(Rectangle.Inflate(box, 4, 8)) && !selection.IsMarked(word))
                 {
                     g.DrawLine(line, box.Left + 2, box.Bottom + 4, Math.Max(box.Left + 3, box.Right - 2), box.Bottom + 4);
                 }
             }
         }
 
+        foreach (Rectangle box in selection.AskedHighlights())
+        {
+            PaintHighlight(g, box, 30, 90);
+        }
         foreach (Rectangle box in selection.Highlights())
         {
             PaintHighlight(g, box, 62, 210);
         }
-        // Words asked about earlier keep their frame too.
-        foreach (Rectangle box in links.Words.Where(x => !IsChosen(x)))
-        {
-            PaintHighlight(g, box, 62, 210);
-        }
-        PaintHighlight(g, selection.Region, 30, 230);
         if (hovered != null && !selection.Chosen.Contains(hovered))
         {
             PaintHighlight(g, hovered.Box, 44, 130);
         }
-        if (isChoosing && hasMoved && firstWord == null)
+        PaintHighlight(g, DrawnFrame, 26, 200);
+        foreach (Word word in selection.Inside(DrawnFrame))
         {
-            PaintHighlight(g, Boxes.Between(pressedAt, pointer), 26, 200);
+            PaintHighlight(g, word.Box, 44, 130);
         }
-    }
-
-    bool IsChosen(Rectangle box)
-    {
-        return box == selection.Region || selection.Chosen.Any(x => box.IntersectsWith(x.Box));
     }
 
     static void PaintHighlight(Graphics g, Rectangle box, int fillAlpha, int edgeAlpha)
@@ -262,7 +303,8 @@ partial class Overlay : Form
             settling.Dispose();
             preparing.Dispose();
             Frame.Dispose();
-            darkFrame.Dispose();
+            if (paintedFrame != null) paintedFrame.Dispose();
+            if (hdrCanvas != null) hdrCanvas.Dispose();
             glass.Dispose();
             foreach (Bitmap picture in new[] { cardGlass, cardShadow, buttonGlass, hintGlass })
             {

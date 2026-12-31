@@ -10,3 +10,4 @@ settings.txt.new
 webview2-profile/
 /*.dll
 /tests/PrismationTests-*/
+bug-report/

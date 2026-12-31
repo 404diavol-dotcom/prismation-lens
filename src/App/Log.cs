@@ -18,6 +18,14 @@ static class Log
         }
     }
 
+    public static string Read()
+    {
+        lock (Gate)
+        {
+            return File.Exists(FilePath) ? File.ReadAllText(FilePath) : "";
+        }
+    }
+
     public static void Write(string message)
     {
         string line = DateTime.Now.ToString("HH:mm:ss.fff ") + message + "\r\n";

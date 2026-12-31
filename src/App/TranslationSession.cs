@@ -11,6 +11,8 @@ partial class TranslationSession
 {
     // Recognition can begin before a requested pause takes effect.
     const int OcrWorkers = 2;
+    const int CardGrowthMs = 600;
+    const int LongestScreenWaitMs = 3000;
 
     static readonly Size UsualCardSize = new Size(460, 440);
 
@@ -22,8 +24,10 @@ partial class TranslationSession
 
     readonly IntPtr game;
     readonly int gameId;
-    readonly string gameName;
+    readonly string gameName, screenshotName;
     readonly string pauseMode;
+    readonly Screen screen;
+    readonly bool ownedScreen, wasMoving;
     readonly Stopwatch sinceStart = Stopwatch.StartNew();
     readonly object freezing = new object();
     CancellationTokenSource recognition;
@@ -41,8 +45,11 @@ partial class TranslationSession
         game = Win32.GetForegroundWindow();
         gameId = WindowTools.ProcessIdOf(game);
         gameName = NameOf(game, gameId);
-        Screen screen = Screen.FromHandle(game);
-        Bitmap frame = ScreenGrabber.Grab(screen);
+        screenshotName = ScreenshotArchive.NewName(gameName);
+        screen = Screen.FromHandle(game);
+        ownedScreen = WindowTools.IsScreenOwnedByGame();
+        CapturedFrame frame = ScreenGrabber.Grab(screen);
+        wasMoving = frame.IsMoving;
         IsGame = active.IsGame;
         pauseMode = withPause ? settings.PauseMode : "none";
         if (pauseMode == "esc")
@@ -126,9 +133,17 @@ partial class TranslationSession
         return true;
     }
 
-    // The game needs a moment to give the screen away, otherwise exclusive fullscreen may hang.
+    // A game frozen before it has given the screen away keeps its picture on the monitor for ever.
     void FreezeSoon()
     {
+        if (ownedScreen && !WaitUntilScreenIsFree())
+        {
+            Log.Write("no freeze: the game keeps the screen");
+            OnWindowThread(() => overlay.Warning = Language.Pick(
+                "Игра не на паузе: она не отпускает экран",
+                "The game is not paused: it does not release the screen"));
+            return;
+        }
         Thread.Sleep(settings.FreezeDelayMs);
         bool isFrozen;
         lock (freezing)
@@ -147,6 +162,19 @@ partial class TranslationSession
                 "Игра не на паузе: возможно, она запущена от имени администратора",
                 "The game is not paused: it may be running as administrator"));
         }
+    }
+
+    bool WaitUntilScreenIsFree()
+    {
+        for (int waited = 0; waited < LongestScreenWaitMs && !isOver; waited += 20)
+        {
+            if (!WindowTools.IsScreenOwnedByGame())
+            {
+                return true;
+            }
+            Thread.Sleep(20);
+        }
+        return false;
     }
 
     // A running game may minimise itself and give the keyboard to another window. Take it back at first.
@@ -203,6 +231,28 @@ partial class TranslationSession
         if (isOver) return;
         Log.Write("ocr words=" + words.Count + " ms=" + time.ElapsedMilliseconds);
         overlay.SetWords(words, error);
+        KeepScreenshot();
+    }
+
+    // Shows a bug the way the user sees it: with the words, the card and the answer.
+    // Other programs may show something personal, so only games are kept.
+    void KeepScreenshot()
+    {
+        if (!IsGame || settings.ScreenshotsMb == 0)
+        {
+            return;
+        }
+        Threads.Start(() =>
+        {
+            // The card grows to its full size first.
+            Thread.Sleep(CardGrowthMs);
+            if (isOver) return;
+            using (CapturedFrame shown = ScreenGrabber.Grab(screen))
+            {
+                if (isOver) return;
+                ScreenshotArchive.Save(shown.Picture, screenshotName, settings.ScreenshotsMb);
+            }
+        });
     }
 
     // ----- finish -----
@@ -233,7 +283,7 @@ partial class TranslationSession
 
         if (IsGame)
         {
-            GameReturner.BringBack(game);
+            GameReturner.BringBack(game, wasMoving ? screen : null);
         }
         if (pauseMode == "esc")
         {

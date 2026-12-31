@@ -7,7 +7,6 @@ using System.Windows.Forms;
 // A rounded window without a frame: a logo, language buttons, and dragging by any empty place.
 abstract partial class CardForm : Form
 {
-    static readonly string VersionLabel = typeof(CardForm).Assembly.GetName().Version.ToString(3);
     const int Composited = 0x02000000;
     const int LanguageButtonWidth = 92;
 
@@ -110,7 +109,7 @@ abstract partial class CardForm : Form
         var name = new RectangleF(logoPlace.Right + 12, logoPlace.Y, 260, 36);
         FormText.Draw(g, AppInfo.Name, FormText.Brand, Theme.Text, name, StringAlignment.Near);
         float versionLeft = name.Left + (float)Math.Ceiling(g.MeasureString(AppInfo.Name, FormText.Brand).Width) + 3;
-        FormText.Draw(g, VersionLabel, FormText.Link, FormText.Secondary,
+        FormText.Draw(g, AppInfo.Version, FormText.Link, FormText.Secondary,
             new RectangleF(versionLeft, name.Top + 3, 54, name.Height), StringAlignment.Near);
     }
 

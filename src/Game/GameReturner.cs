@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Windows.Forms;
 
 // Returns the user to the game without surprises.
@@ -44,7 +45,8 @@ static class GameReturner
 
     // Many games minimise themselves when they lose the focus, but only after they wake up.
     // Watch for a few seconds and bring the game back until it stays on the screen.
-    public static void BringBack(IntPtr game)
+    // A moving screen is one whose picture was changing before the translation, otherwise null.
+    public static void BringBack(IntPtr game, Screen movingScreen)
     {
         int id = ++lastReturn;
         int restores = 0;
@@ -60,6 +62,10 @@ static class GameReturner
             if (isDone || isCancelled)
             {
                 Log.Write("game back: restores=" + restores + " minimized=" + isMinimized + " ms=" + total.ElapsedMilliseconds);
+                if (isDone && movingScreen != null)
+                {
+                    WakePictureIfStuck(game, movingScreen, id);
+                }
                 return false;
             }
             if (isBack)
@@ -81,6 +87,25 @@ static class GameReturner
             }
             return true;
         });
+    }
+
+    // Sometimes sound and controls come back, but the picture does not. A game makes its picture anew
+    // after it has been minimised, so do that once.
+    static void WakePictureIfStuck(IntPtr game, Screen screen, int id)
+    {
+        Threads.Start(() =>
+        {
+            bool isStuck = !DesktopDuplication.IsPictureMoving(screen);
+            bool isStillNeeded = id == lastReturn && WindowTools.IsActive(game);
+            Log.Write("picture after return: " + (isStuck ? "stuck" : "moving"));
+            if (isStuck && isStillNeeded)
+            {
+                Win32.ShowWindowAsync(game, Win32.Show.Minimized);
+                Thread.Sleep(PauseBetweenTriesMs);
+                Win32.ShowWindowAsync(game, Win32.Show.Restored);
+                WindowTools.Activate(game);
+            }
+        }, e => Log.Write("picture after return: " + e.Message));
     }
 
     // A new translation has started: leave the windows alone.

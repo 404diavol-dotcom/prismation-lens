@@ -36,7 +36,7 @@ try {
     Copy-Item "$source\Look\Shaders\*.hlsl*" .
     & "$framework\csc.exe" /nologo /codepage:65001 /out:Compiler.exe "$source\Look\Shaders\Compiler.cs"
     if ($LASTEXITCODE) { throw "Cannot build the shader compiler" }
-    $shaders = @("HybridPrism", "HybridGeneral", "Gaussian", "Down2x")
+    $shaders = @("HybridPrism", "HybridGeneral", "Gaussian", "Down2x", "HdrCanvas")
     & .\Compiler.exe $shaders
     if ($LASTEXITCODE) { throw "Cannot compile glass shaders" }
     foreach ($name in $shaders) { $resources += "/resource:$name.cso,$name" }

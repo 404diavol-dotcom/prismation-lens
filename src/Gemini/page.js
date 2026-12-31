@@ -176,7 +176,7 @@
 
   function toFile(base64) {
     const bytes = Uint8Array.from(atob(base64), x => x.charCodeAt(0));
-    return new File([bytes], 'screen.png', { type: 'image/png' });
+    return new File([bytes], 'screen.jpg', { type: 'image/jpeg' });
   }
 
   // An unsent question leaves its picture in the field, and there must be only one.

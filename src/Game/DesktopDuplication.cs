@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
@@ -17,10 +18,13 @@ static class DesktopDuplication
     const int MapForReading = 1;
     const int WaitTimeout = unchecked((int)0x887A0027);
     const int FrameWaitMs = 100;
-    const int Attempts = 10;
+    const int Attempts = 4;
+    const int HalfFloat = 10;
+    const int Bgra = 87;
 
     const string DxgiDeviceId = "54ec77fa-1377-44e6-8c32-88fd5f44c84c";
     const string DxgiOutput1Id = "00cddea8-939b-4b83-a340-a685226666cc";
+    const string DxgiOutput5Id = "80a07424-ab52-42eb-833c-0c42fd282d98";
     const string Texture2DId = "6f15aaf2-d208-4e89-9ab4-489535d34f9c";
 
     // Positions of the methods in the tables of their interfaces.
@@ -30,6 +34,7 @@ static class DesktopDuplication
         public const int AdapterEnumOutputs = 7;
         public const int OutputGetDescription = 7;
         public const int OutputDuplicate = 22;
+        public const int OutputDuplicateHdr = 26;
         public const int DuplicationAcquireFrame = 8;
         public const int DuplicationReleaseFrame = 14;
         public const int DeviceCreateTexture = 5;
@@ -37,6 +42,15 @@ static class DesktopDuplication
         public const int ContextMap = 14;
         public const int ContextUnmap = 15;
         public const int ContextCopy = 47;
+    }
+
+    static readonly IntPtr PerMonitorAware = new IntPtr(-4);
+
+    // Everything needed to read frames of one screen.
+    class Duplication
+    {
+        public IntPtr Device, Context, Source, Info;
+        public string ScreenName;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -56,6 +70,7 @@ static class DesktopDuplication
     delegate int EnumOutputs(IntPtr self, uint index, out IntPtr output);
     delegate int GetOutputDescription(IntPtr self, IntPtr description);
     delegate int DuplicateOutput(IntPtr self, IntPtr device, out IntPtr duplication);
+    delegate int DuplicateOutputHdr(IntPtr self, IntPtr device, uint flags, int formatCount, int[] formats, out IntPtr duplication);
     delegate int AcquireFrame(IntPtr self, uint waitMs, IntPtr info, out IntPtr resource);
     delegate int ReleaseFrame(IntPtr self);
     delegate void GetTextureDescription(IntPtr self, out TextureDescription description);
@@ -71,7 +86,56 @@ static class DesktopDuplication
     [DllImport("kernel32.dll", EntryPoint = "RtlMoveMemory")]
     static extern void CopyMemory(IntPtr target, IntPtr source, UIntPtr bytes);
 
-    public static Bitmap Grab(Screen screen)
+    [DllImport("user32.dll")]
+    static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+
+    // Returns null if the screen has not shown anything new in time.
+    public static CapturedFrame Grab(Screen screen)
+    {
+        return Watch(screen, source =>
+        {
+            CapturedFrame frame = WaitForFrame(source);
+            if (frame != null)
+            {
+                frame.IsMoving = CountFrames(source, 1, FrameWaitMs) > 0;
+            }
+            return frame;
+        });
+    }
+
+    // A game draws all the time, even a still menu. No new frames for this long mean that its output is stuck.
+    public static bool IsPictureMoving(Screen screen)
+    {
+        const int enoughFrames = 3;
+        const int longestLookMs = 1500;
+        return Watch(screen, source => CountFrames(source, enoughFrames, longestLookMs) >= enoughFrames ? source : null) != null;
+    }
+
+    static int CountFrames(Duplication screen, int enough, int longestMs)
+    {
+        int frames = 0;
+        var time = Stopwatch.StartNew();
+        while (frames < enough && time.ElapsedMilliseconds < longestMs)
+        {
+            IntPtr resource;
+            int result = Method<AcquireFrame>(screen.Source, Slot.DuplicationAcquireFrame)(
+                screen.Source, FrameWaitMs, screen.Info, out resource);
+            if (result == WaitTimeout)
+            {
+                continue;
+            }
+            Check(result, "acquire");
+            if (Marshal.ReadInt64(screen.Info) != 0)
+            {
+                frames++;
+            }
+            Marshal.Release(resource);
+            Method<ReleaseFrame>(screen.Source, Slot.DuplicationReleaseFrame)(screen.Source);
+        }
+        return frames;
+    }
+
+    static T Watch<T>(Screen screen, Func<Duplication, T> action) where T : class
     {
         var owned = new List<IntPtr>();
         IntPtr info = Marshal.AllocHGlobal(256);
@@ -90,12 +154,16 @@ static class DesktopDuplication
                 return null;
             }
 
-            IntPtr output1 = Query(output, DxgiOutput1Id);
-            owned.Add(output1);
-            IntPtr duplication;
-            Check(Method<DuplicateOutput>(output1, Slot.OutputDuplicate)(output1, device, out duplication), "duplicate");
+            IntPtr duplication = Duplicate(output, device, owned);
             owned.Add(duplication);
-            return WaitForFrame(device, context, duplication, info);
+            return action(new Duplication
+            {
+                Device = device,
+                Context = context,
+                Source = duplication,
+                Info = info,
+                ScreenName = screen.DeviceName
+            });
         }
         finally
         {
@@ -103,6 +171,32 @@ static class DesktopDuplication
             owned.Reverse();
             owned.ForEach(x => Marshal.Release(x));
         }
+    }
+
+    // The newer way gives the full brightness of an HDR display, the older one works everywhere.
+    static IntPtr Duplicate(IntPtr output, IntPtr device, List<IntPtr> owned)
+    {
+        IntPtr duplication;
+        try
+        {
+            IntPtr output5 = Query(output, DxgiOutput5Id);
+            owned.Add(output5);
+            // Windows allows it only to code that knows the scale of every display.
+            IntPtr before = SetThreadDpiAwarenessContext(PerMonitorAware);
+            int result = Method<DuplicateOutputHdr>(output5, Slot.OutputDuplicateHdr)(
+                output5, device, 0, 2, new[] { HalfFloat, Bgra }, out duplication);
+            SetThreadDpiAwarenessContext(before);
+            Check(result, "duplicate hdr");
+            return duplication;
+        }
+        catch (Exception e)
+        {
+            Log.Write("dxgi: " + e.Message);
+        }
+        IntPtr output1 = Query(output, DxgiOutput1Id);
+        owned.Add(output1);
+        Check(Method<DuplicateOutput>(output1, Slot.OutputDuplicate)(output1, device, out duplication), "duplicate");
+        return duplication;
     }
 
     static IntPtr FindOutput(IntPtr device, string screenName, IntPtr info, List<IntPtr> owned)
@@ -127,12 +221,13 @@ static class DesktopDuplication
         return IntPtr.Zero;
     }
 
-    static Bitmap WaitForFrame(IntPtr device, IntPtr context, IntPtr duplication, IntPtr info)
+    static CapturedFrame WaitForFrame(Duplication screen)
     {
         for (int i = 0; i < Attempts; i++)
         {
             IntPtr resource;
-            int result = Method<AcquireFrame>(duplication, Slot.DuplicationAcquireFrame)(duplication, FrameWaitMs, info, out resource);
+            int result = Method<AcquireFrame>(screen.Source, Slot.DuplicationAcquireFrame)(
+                screen.Source, FrameWaitMs, screen.Info, out resource);
             if (result == WaitTimeout)
             {
                 continue;
@@ -142,24 +237,25 @@ static class DesktopDuplication
             try
             {
                 // The info starts with the time of the last picture, zero means only the mouse moved.
-                bool hasPicture = Marshal.ReadInt64(info) != 0;
+                bool hasPicture = Marshal.ReadInt64(screen.Info) != 0;
                 if (hasPicture)
                 {
-                    return ReadTexture(device, context, resource);
+                    return ReadTexture(screen, resource);
                 }
             }
             finally
             {
                 Marshal.Release(resource);
-                Method<ReleaseFrame>(duplication, Slot.DuplicationReleaseFrame)(duplication);
+                Method<ReleaseFrame>(screen.Source, Slot.DuplicationReleaseFrame)(screen.Source);
             }
         }
         return null;
     }
 
     // The processor cannot read the screen texture itself, only a copy of it.
-    static Bitmap ReadTexture(IntPtr device, IntPtr context, IntPtr resource)
+    static CapturedFrame ReadTexture(Duplication screen, IntPtr resource)
     {
+        IntPtr device = screen.Device, context = screen.Context;
         IntPtr texture = Query(resource, Texture2DId);
         IntPtr copy = IntPtr.Zero;
         try
@@ -177,8 +273,20 @@ static class DesktopDuplication
 
             MappedTexture mapped;
             Check(Method<Map>(context, Slot.ContextMap)(context, copy, 0, MapForReading, 0, out mapped), "map");
-            try { return ToBitmap(mapped, (int)description.Width, (int)description.Height); }
-            finally { Method<Unmap>(context, Slot.ContextUnmap)(context, copy, 0); }
+            try
+            {
+                int width = (int)description.Width, height = (int)description.Height;
+                if (description.Format != HalfFloat)
+                {
+                    return new CapturedFrame(ToBitmap(mapped, width, height));
+                }
+                HdrPicture picture = ToHdr(mapped, width, height, HdrDisplay.WhiteOf(screen.ScreenName));
+                return new CapturedFrame(picture.ToBitmap(), picture);
+            }
+            finally
+            {
+                Method<Unmap>(context, Slot.ContextUnmap)(context, copy, 0);
+            }
         }
         finally
         {
@@ -188,6 +296,20 @@ static class DesktopDuplication
             }
             Marshal.Release(texture);
         }
+    }
+
+    static unsafe HdrPicture ToHdr(MappedTexture mapped, int width, int height, float white)
+    {
+        var picture = new HdrPicture(width, height, white);
+        int rowBytes = width * 8;
+        fixed (ushort* pixels = picture.Pixels)
+        {
+            for (int y = 0; y < height; y++)
+            {
+                CopyMemory((IntPtr)(pixels + y * width * 4), mapped.Data + (int)(y * mapped.RowBytes), (UIntPtr)(uint)rowBytes);
+            }
+        }
+        return picture;
     }
 
     static Bitmap ToBitmap(MappedTexture mapped, int width, int height)

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 
@@ -14,21 +13,21 @@ partial class TranslationSession
     // The last question. Reports about the previous ones no longer matter.
     volatile int question;
     List<Phrase> phrases;
+    List<Word> askedWords;
+    List<Rectangle> askedFrames;
     AnswerHeight answerHeight;
     bool isAnswerShown, isAnswerWritten;
-    Stopwatch sinceAsked;
+    Stopwatch sinceAsked, sinceReady;
 
     static string OpenChatLabel { get { return Language.Pick("Открыть чат Gemini", "Open Gemini chat"); } }
 
-    void Ask(List<Word> words, Rectangle area)
+    void Ask(List<Word> words, List<Rectangle> frames, Rectangle area)
     {
-        phrases = Phrase.Split(words, overlay.Words);
-        var texts = phrases.Select(x => x.Text).ToList();
-        string title = texts.Count > 0 ? string.Join("  ·  ", texts) : Language.Pick("Слово в рамке", "Word in the frame");
-        if (phrases.Count == 0)
-        {
-            phrases.Add(new Phrase(area));
-        }
+        askedWords = words;
+        askedFrames = frames;
+        phrases = Phrase.Split(words, overlay.Words).Concat(frames.Select(x => new Phrase(x))).ToList();
+        string inFrame = Language.Pick("Слово в рамке", "Word in the frame");
+        string title = string.Join("  ·  ", phrases.Select(x => x.Text == "" ? inFrame : x.Text));
         overlay.OpenCard(title, area, phrases.Count);
         if (chat == null)
         {
@@ -48,7 +47,7 @@ partial class TranslationSession
 
         // The page gets its future size now, so it can measure the question.
         overlay.PreparePage();
-        SendWithPicture(question, Prompt.Build(gameName, IsGame, texts, chat.HasOwnChat), FrameWithMarks());
+        SendWithPicture(question, Prompt.Build(gameName, IsGame, phrases.Select(x => x.Text).ToList(), chat.HasOwnChat), FrameWithMarks());
     }
 
     // Packing the picture takes a while and must not stop the animation of the card.
@@ -61,10 +60,11 @@ partial class TranslationSession
             using (var stream = new MemoryStream())
             {
                 if (isOver || number != question) return;
-                picture.Save(stream, ImageFormat.Png);
+                // Several times lighter than PNG, so it uploads sooner. Small letters stay sharp.
+                Jpeg.Save(picture, stream, 90);
                 if (isOver || number != question) return;
-                string png = Convert.ToBase64String(stream.GetBuffer(), 0, (int)stream.Length);
-                message = ChatWindow.PrepareQuestion(number, text, png);
+                string image = Convert.ToBase64String(stream.GetBuffer(), 0, (int)stream.Length);
+                message = ChatWindow.PrepareQuestion(number, text, image);
             }
             OnWindowThread(() =>
             {
@@ -86,9 +86,15 @@ partial class TranslationSession
         using (var g = Graphics.FromImage(picture))
         using (var pen = new Pen(Color.Red, 3))
         {
-            foreach (Phrase phrase in phrases)
+            for (int i = 0; i < phrases.Count; i++)
             {
-                g.DrawRectangle(pen, Rectangle.Inflate(phrase.Area, 6, 6));
+                Rectangle frame = Rectangle.Inflate(phrases[i].Area, 6, 6);
+                g.DrawRectangle(pen, frame);
+                if (phrases[i].Text == "" && phrases.Count > 1)
+                {
+                    // The question refers to an unread text by its number.
+                    g.DrawString((i + 1).ToString(), Theme.StrongFont(22), Brushes.Red, frame.Right + 3, frame.Top - 6);
+                }
             }
         }
         return picture;
@@ -110,6 +116,7 @@ partial class TranslationSession
                 break;
 
             case "ready":
+                sinceReady = Stopwatch.StartNew();
                 Log.Write("question ready image=" + report.HasImage + " ms=" + sinceAsked.ElapsedMilliseconds);
                 ShowQuestion(report);
                 break;
@@ -120,7 +127,8 @@ partial class TranslationSession
 
             case "sent":
                 sinceAsked.Restart();
-                Log.Write("sent");
+                Log.Write("sent ms=" + sinceReady.ElapsedMilliseconds);
+                overlay.MarkAsked(askedWords, askedFrames);
                 break;
 
             case "answer":
@@ -158,6 +166,7 @@ partial class TranslationSession
         {
             isAnswerWritten = true;
             Log.Write("answer written ms=" + sinceAsked.ElapsedMilliseconds);
+            KeepScreenshot();
         }
         overlay.ShowAnswer(answerHeight.Choose(report.Height, report.IsWritten, overlay.PageArea.Height));
         overlay.SetLinks(answerLinks.Match(report.Titles, phrases));
@@ -196,6 +205,7 @@ partial class TranslationSession
     void ShowFailure(string what, string details, string button = null)
     {
         Log.Write("fail: " + what);
+        KeepScreenshot();
         overlay.ShowFailure(what, details, button);
         WindowTools.Activate(overlay.Handle);
     }
