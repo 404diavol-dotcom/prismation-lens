@@ -8,7 +8,8 @@ using System.Linq;
 // Questions to Gemini and their answers.
 partial class TranslationSession
 {
-    readonly AnswerLinks answerLinks = new AnswerLinks();
+    // Phrases that have already gone to Gemini. The next ones continue their numbers.
+    readonly List<Phrase> sentPhrases = new List<Phrase>();
 
     // The last question. Reports about the previous ones no longer matter.
     volatile int question;
@@ -19,6 +20,8 @@ partial class TranslationSession
     bool isAnswerShown, isAnswerWritten;
     Stopwatch sinceAsked, sinceReady;
 
+    const string TitleSeparator = "  ·  ";
+
     static string OpenChatLabel { get { return Language.Pick("Открыть чат Gemini", "Open Gemini chat"); } }
 
     void Ask(List<Word> words, List<Rectangle> frames, Rectangle area)
@@ -26,9 +29,8 @@ partial class TranslationSession
         askedWords = words;
         askedFrames = frames;
         phrases = Phrase.Split(words, overlay.Words).Concat(frames.Select(x => new Phrase(x))).ToList();
-        string inFrame = Language.Pick("Слово в рамке", "Word in the frame");
-        string title = string.Join("  ·  ", phrases.Select(x => x.Text == "" ? inFrame : x.Text));
-        overlay.OpenCard(title, area, phrases.Count);
+        overlay.OpenCard(TitleBeforeAnswer(), area, phrases.Count);
+        overlay.MarkPhrases(sentPhrases.Concat(phrases).ToList());
         if (chat == null)
         {
             ShowFailure(
@@ -47,11 +49,21 @@ partial class TranslationSession
 
         // The page gets its future size now, so it can measure the question.
         overlay.PreparePage();
-        SendWithPicture(question, Prompt.Build(gameName, IsGame, phrases.Select(x => x.Text).ToList(), chat.HasOwnChat), FrameWithMarks());
+        int firstNumber = sentPhrases.Count + 1;
+        string text = Prompt.Build(gameName, IsGame, phrases.Select(x => x.Text).ToList(), firstNumber, chat.HasOwnChat);
+        SendWithPicture(question, text, firstNumber, phrases.Count, FrameWithMarks(firstNumber));
+    }
+
+    string TitleBeforeAnswer()
+    {
+        List<string> read = phrases.Select(x => x.Text).Where(x => x != "").ToList();
+        return read.Count > 0
+            ? string.Join(TitleSeparator, read)
+            : Language.Pick("Слова с экрана", "Words from the screen");
     }
 
     // Packing the picture takes a while and must not stop the animation of the card.
-    void SendWithPicture(int number, string text, Bitmap picture)
+    void SendWithPicture(int number, string text, int firstPhrase, int phraseCount, Bitmap picture)
     {
         Threads.Start(() =>
         {
@@ -64,7 +76,7 @@ partial class TranslationSession
                 Jpeg.Save(picture, stream, 90);
                 if (isOver || number != question) return;
                 string image = Convert.ToBase64String(stream.GetBuffer(), 0, (int)stream.Length);
-                message = ChatWindow.PrepareQuestion(number, text, image);
+                message = ChatWindow.PrepareQuestion(number, text, image, firstPhrase, phraseCount);
             }
             OnWindowThread(() =>
             {
@@ -80,20 +92,24 @@ partial class TranslationSession
         }));
     }
 
-    Bitmap FrameWithMarks()
+    // Every phrase gets a red frame. Several phrases also get the numbers they have in the question.
+    Bitmap FrameWithMarks(int firstNumber)
     {
         var picture = (Bitmap)overlay.Frame.Clone();
+        List<Rectangle> occupied = overlay.Words.Select(x => x.Box).ToList();
         using (var g = Graphics.FromImage(picture))
         using (var pen = new Pen(Color.Red, 3))
         {
+            Theme.Smooth(g);
             for (int i = 0; i < phrases.Count; i++)
             {
-                Rectangle frame = Rectangle.Inflate(phrases[i].Area, 6, 6);
-                g.DrawRectangle(pen, frame);
-                if (phrases[i].Text == "" && phrases.Count > 1)
+                Rectangle[] frames = phrases[i].Rows.Select(x => Rectangle.Inflate(x, 6, 6)).ToArray();
+                g.DrawRectangles(pen, frames);
+                if (phrases.Count > 1)
                 {
-                    // The question refers to an unread text by its number.
-                    g.DrawString((i + 1).ToString(), Theme.StrongFont(22), Brushes.Red, frame.Right + 3, frame.Top - 6);
+                    Rectangle badge = PairMarks.PlaceForBadge(frames[0], occupied);
+                    PairMarks.PaintBadge(g, badge, firstNumber + i, Color.Red, Color.White);
+                    occupied.Add(badge);
                 }
             }
         }
@@ -129,6 +145,7 @@ partial class TranslationSession
                 sinceAsked.Restart();
                 Log.Write("sent ms=" + sinceReady.ElapsedMilliseconds);
                 overlay.MarkAsked(askedWords, askedFrames);
+                sentPhrases.AddRange(phrases);
                 break;
 
             case "answer":
@@ -169,7 +186,11 @@ partial class TranslationSession
             KeepScreenshot();
         }
         overlay.ShowAnswer(answerHeight.Choose(report.Height, report.IsWritten, overlay.PageArea.Height));
-        overlay.SetLinks(answerLinks.Match(report.Titles, phrases));
+        if (report.Words.Count > 0)
+        {
+            // Gemini reads better than the recogniser.
+            overlay.ShowTitle(string.Join(TitleSeparator, report.Words));
+        }
     }
 
     void ShowWhyNotReady(string reason)

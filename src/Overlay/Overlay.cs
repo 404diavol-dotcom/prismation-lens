@@ -27,6 +27,8 @@ partial class Overlay : Form
     public Action CardButtonClicked;
     // Chosen words, frames around unread text, and the area of both.
     public Action<List<Word>, List<Rectangle>, Rectangle> Asked;
+    // The mouse is over the phrase with this number, or over none of them if it is 0.
+    public Action<int> PhrasePointed;
 
     // An HDR frame is shown by the graphics card, an ordinary one is painted from its own copy,
     // because the recogniser reads the original at the same time.
@@ -36,7 +38,7 @@ partial class Overlay : Form
     readonly Glass glass;
     readonly int density;
     readonly WordSelection selection = new WordSelection();
-    readonly WordLinks links;
+    readonly PairMarks marks = new PairMarks();
 
     bool isRecognised;
     string hint = Language.Pick("Ищу слова на экране…", "Looking for words…");
@@ -53,7 +55,6 @@ partial class Overlay : Form
         hdrFrame = captured.Hdr;
         glass = new Glass(Frame) { ImprintsEnabled = cursorImprint };
         glass.PrepareImprints();
-        links = new WordLinks(Invalidate);
 
         Text = "PrismationOverlay";
         FormBorderStyle = FormBorderStyle.None;
@@ -122,6 +123,17 @@ partial class Overlay : Form
         ShowChoice();
     }
 
+    // The phrases of the open card get the numbers and colours of their translations.
+    // The numbers keep clear of the text and of the card, also when the card has grown.
+    public void MarkPhrases(List<Phrase> phrases)
+    {
+        List<Rectangle> occupied = selection.All.Select(x => x.Box).ToList();
+        occupied.Add(PlaceFor(ExpectedContent));
+        marks.Show(phrases, occupied);
+        LetMouseRest();
+        Invalidate();
+    }
+
     static Bitmap CopyForPainting(Bitmap frame)
     {
         var picture = new Bitmap(frame.Width, frame.Height, PixelFormat.Format32bppPArgb);
@@ -155,11 +167,11 @@ partial class Overlay : Form
         Rectangle clip = Rectangle.Round(g.VisibleClipBounds);
         Theme.Smooth(g);
         PaintWords(g, clip);
+        marks.Paint(g, clip);
         PaintTranslateButton(g);
         if (HasCard)
         {
             PaintCard(g);
-            links.Paint(g, clip, card, 2 * CornerRadius);
         }
         PaintPointer(g);
         PaintHint(g);
@@ -209,15 +221,11 @@ partial class Overlay : Form
             }
         }
 
-        foreach (Rectangle box in selection.AskedHighlights())
-        {
-            PaintHighlight(g, box, 30, 90);
-        }
-        foreach (Rectangle box in selection.Highlights())
+        foreach (Rectangle box in selection.Highlights().Where(x => !marks.Covers(x)))
         {
             PaintHighlight(g, box, 62, 210);
         }
-        if (hovered != null && !selection.Chosen.Contains(hovered))
+        if (hovered != null && !selection.Chosen.Contains(hovered) && !marks.Covers(hovered.Box))
         {
             PaintHighlight(g, hovered.Box, 44, 130);
         }

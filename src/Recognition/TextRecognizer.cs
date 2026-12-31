@@ -37,7 +37,8 @@ class TextRecognizer
 
             var best = Best(Best(rows).Select(x => x.Score > 0 ? Repair(x, rows) : x));
             best.ForEach(x => JoinTornCapitals(x.Words));
-            return NumberLines(best);
+            var complete = new InkWords(filters, vocabulary).Complete(best.Where(LooksLikeText).ToList());
+            return NumberLines(complete);
         }
     }
 
@@ -212,7 +213,7 @@ class TextRecognizer
     {
         var words = new List<Word>();
         int line = 0;
-        foreach (var row in rows.Where(LooksLikeText).OrderBy(x => x.Box.Y))
+        foreach (var row in rows.OrderBy(x => x.Box.Y))
         {
             foreach (var word in row.Words.SelectMany(vocabulary.Unglue))
             {

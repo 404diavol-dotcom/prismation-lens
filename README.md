@@ -12,20 +12,20 @@
 >
 > Скачивайте её только здесь: [github.com/404diavol-dotcom/prismation-lens](https://github.com/404diavol-dotcom/prismation-lens). Если вы за неё заплатили — вас обманули.
 
-![Как это выглядит в игре / How it looks in a game](images/demo.gif)
-*Demon's Souls: игра замирает, выбор слов, перевод, и игра идёт дальше. Запись показана целиком, без ускорения. / The game freezes, you pick words, get an answer, and the game goes on. The recording is complete and not sped up.*
+![Как это выглядит в игре / How it looks in a game](images/demo.webp)
+*Thief: игра замирает, выбор слов в рукописной записке, перевод, ещё одно слово, и игра идёт дальше. Запись показана целиком, без ускорения. / The game freezes, you pick words in a handwritten note, get an answer, add one more word, and the game goes on. The recording is complete and not sped up.*
 
 ![Перевод сразу нескольких слов / Several words translated at once](images/many-words.webp)
-*Можно спросить сразу несколько слов: от каждого идёт линия к своему переводу. / Ask about several words at once: each one gets a line to its own answer.*
+*Можно спросить сразу несколько слов: у слова и его перевода один номер и цвет. Рукописные записки тоже читаются. / Ask about several words at once: a word and its translation share a number and a colour. Handwritten notes work too.*
 
-![Перевод одного слова / One word translated](images/one-word.webp)
-*Одно слово с учётом сцены. / One word, explained for this very scene.*
+![Слово и его перевод выделены / A word and its translation stand out](images/point.webp)
+*Наведите мышь на слово, и выделится его перевод. / Point at a word, and its translation stands out.*
 
 ![Выбор слов на застывшем кадре / Selecting words on the frozen frame](images/select.webp)
 *Выбор слов на застывшем кадре. / Picking words on the frozen frame.*
 
 ![Японская вывеска, выделенная рамкой / Japanese sign selected with a frame](images/any-language.webp)
-*Японская вывеска в Yakuza 0, обведённая рамкой. / A Japanese sign in Yakuza 0, selected with a frame.*
+*Японская вывеска в Yakuza 0, обведённая рамкой. Снято в прошлой версии, теперь вместо линии номера и цвета. / A Japanese sign in Yakuza 0, selected with a frame. Taken in an earlier version: numbers and colours have replaced the line.*
 
 ## Русский
 
@@ -82,6 +82,15 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 Слова и рамки можно сочетать в одном вопросе. Уже переведённое второй раз не спрашивается: просто выберите ещё слова и нажмите Enter.
 
+### Новый интерфейс
+С версии 1.7.0 от слов к переводам больше не тянутся линии. На странице, где много текста, они путались и закрывали его.
+
+- **Номер и цвет.** У слова на экране и его перевода в карточке они одинаковые. Одному слову номер не нужен, хватает цвета.
+- **Наведение.** Наведите мышь на слово, и выделится его перевод. Работает и наоборот: наведите на перевод, и выделится слово.
+- **Ещё слова.** Выберите их, пока карточка открыта: старые переводы останутся, а номера продолжатся.
+- **Рукописные записки.** Каждое слово можно выбрать щелчком, даже если Windows не понимает почерк. Прочитает его Gemini.
+- **Карточка** встаёт рядом со словами и старается не закрывать текст. Её можно перетащить мышью или растянуть за правый нижний угол.
+
 **HDR.** Если в Windows включён HDR, застывший кадр остаётся таким же ярким, как в игре. Но если сама игра захватывает экран целиком и выводит обычную картинку, монитор на мгновение переключит режим. Это заметно как короткий тёмный экран, и убрать его программа не может: помогает режим окна без рамки в настройках игры.
 
 **Другие языки и необычные шрифты.** Сама программа распознаёт только английский. Но любой другой текст, хоть японскую вывеску, можно обвести рамкой, и нейросеть прочитает его по картинке.
@@ -110,7 +119,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 | Red Dead Redemption 2 | субтитры на пёстром фоне |
 | Demon's Souls | версия для PS5 на эмуляторе |
 | MOUSE: P.I. For Hire | HDR через ReShade |
-| Thief: The Dark Project Remastered | полный экран, HDR через ReShade |
+| Thief: The Dark Project Remastered | рукописные записки, полный экран, HDR через ReShade |
 
 Какие трудности были в каждой и как они решились, написано в [GAMES.md](GAMES.md).
 
@@ -211,6 +220,15 @@ Moving from the old version? Unpack the new one over it and sign in to Google on
 
 You can mix words and frames in one question. Nothing is asked twice: just pick more words and press Enter.
 
+### The new interface
+Since version 1.7.0 there are no more lines between words and translations. On a page full of text they got tangled and covered it.
+
+- **A number and a colour.** A word on the screen and its translation on the card share them. A single word needs no number, the colour is enough.
+- **Pointing.** Point at a word, and its translation stands out. It works the other way round too: point at a translation, and the word stands out.
+- **More words.** Pick them while the card is open: the earlier translations stay and the numbers go on.
+- **Handwritten notes.** You can click any word, even if Windows cannot make out the handwriting. Gemini will read it.
+- **The card** opens next to the words and tries not to cover the text. You can drag it with the mouse or stretch it by its lower right corner.
+
 **HDR.** If HDR is on in Windows, the frozen frame stays as bright as the game itself. But if the game takes over the whole screen and shows an ordinary picture, the display switches modes for a moment. You see it as a short dark screen, and the program cannot remove it: borderless window mode in the game settings helps.
 
 **Other languages and unusual fonts.** The program itself reads only English. But you can draw a frame around any other text, even a Japanese sign, and the AI will read it from the picture.
@@ -237,7 +255,7 @@ Tested in these games under different conditions:
 | Red Dead Redemption 2 | subtitles over a busy background |
 | Demon's Souls | the PS5 version on an emulator |
 | MOUSE: P.I. For Hire | HDR through ReShade |
-| Thief: The Dark Project Remastered | fullscreen, HDR through ReShade |
+| Thief: The Dark Project Remastered | handwritten notes, fullscreen, HDR through ReShade |
 
 [GAMES.md](GAMES.md) tells what was tricky in each of them and how it was solved.
 

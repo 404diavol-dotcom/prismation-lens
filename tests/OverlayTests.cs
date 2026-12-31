@@ -200,7 +200,7 @@ class OverlayTests
         field.SetValue(chat, Delegate.CreateDelegate(field.FieldType, overlay, "PagePointer"));
         string script = (string)Invoke(AppType("PageScript"), "ReadResource", "page.js");
         Script(browser, script.Replace("location.hostname !== 'gemini.google.com'", "location.protocol !== " + protocol));
-        Invoke(chat, "Send", Invoke(AppType("ChatWindow"), "PrepareQuestion", 7, "Local", ""));
+        Invoke(chat, "Send", Invoke(AppType("ChatWindow"), "PrepareQuestion", 7, "Local", "", 1, 1));
         Until(() => Script(browser, "document.documentElement.dataset.stage") == "\"preparing\"");
         Script(browser, @"document.body.innerHTML = '<span>Test answer</span>';
             const text = document.querySelector('span');

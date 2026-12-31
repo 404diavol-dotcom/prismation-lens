@@ -5,6 +5,7 @@
   PageScript.cs replaces the names in double braces:
     text-size, small-size, title-size   font sizes
     spectrum, prism                     pictures from the .svg files
+    pair-colors                         colours of the numbers, see PairColors.cs
     translate, waiting                  words in the chosen language
 */
 
@@ -173,6 +174,42 @@ message-content, .markdown {
   margin-top: 16px !important;
   padding-top: 14px !important;
   border-top: 1px solid rgba(200, 200, 200, .16) !important;
+}
+
+/* ----- several words: a number of the same colour as on the word on the screen ----- */
+
+{{pair-colors}}
+html[data-numbered] .markdown [data-number]::before {
+  content: attr(data-number);
+  /* Lies over the number written by Gemini. */
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-right: calc(9px - var(--written-width, 0px));
+  border-radius: 50%;
+  background: var(--pair);
+  color: #12141a;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 24px;
+  text-shadow: none;
+}
+
+::highlight(written-number) {
+  color: transparent;
+  text-shadow: none;
+}
+
+.markdown > * {
+  transition: opacity .15s;
+}
+
+html[data-pointing] .markdown > *:not([data-pointed]) {
+  opacity: .3;
 }
 
 .markdown hr {

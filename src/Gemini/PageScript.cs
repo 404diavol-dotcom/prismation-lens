@@ -26,6 +26,7 @@ static class PageScript
             { "text-size", textSize.ToString() },
             { "small-size", Math.Max(12, textSize - 3).ToString() },
             { "title-size", (textSize + 4).ToString() },
+            { "pair-colors", PairColors.ForPage() },
             { "spectrum", PictureFrom("spectrum.svg") },
             { "prism", PictureFrom("prism.svg") },
             { "translate", Language.Pick("Перевести", "Translate") },

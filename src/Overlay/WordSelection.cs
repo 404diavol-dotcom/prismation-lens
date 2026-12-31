@@ -129,11 +129,6 @@ class WordSelection
         return RowsOf(Chosen).Concat(Frames);
     }
 
-    public IEnumerable<Rectangle> AskedHighlights()
-    {
-        return RowsOf(asked).Concat(askedFrames);
-    }
-
     // Neighbours in a line get one highlight instead of many small ones.
     IEnumerable<Rectangle> RowsOf(List<Word> words)
     {

@@ -12,14 +12,8 @@ class PageReport
     public bool HasImage { get; set; }
     public int Height { get; set; }
     public bool IsWritten { get; set; }
-    public List<AnswerTitle> Titles { get; set; }
-}
-
-// A translation on the page: the line from the word on the screen ends here.
-class AnswerTitle
-{
-    public string AnswerId { get; set; }
-    public string Word { get; set; }
-    public int Index { get; set; }
-    public float Y { get; set; }
+    // The phrase under the mouse, or 0.
+    public int Number { get; set; }
+    // The English words that the answers are about.
+    public List<string> Words { get; set; }
 }

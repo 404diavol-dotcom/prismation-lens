@@ -72,7 +72,7 @@ static class SelectionTests
         Click("grid");
         selection.MarkAsked(asked, new List<Rectangle>());
         Expect("only new words are left", "grid");
-        Check("asked words stay visible", selection.HasAsked && selection.AskedHighlights().Any());
+        Check("asked words stay visible", selection.HasAsked && selection.Important.Any());
     }
 
     static void Start()

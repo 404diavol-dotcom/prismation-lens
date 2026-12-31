@@ -62,6 +62,7 @@ partial class TranslationSession
         overlay.Dismissed = () => CloseRequested();
         overlay.CardButtonClicked = () => OpenChatRequested();
         overlay.Asked = Ask;
+        overlay.PhrasePointed = number => { if (chat != null) chat.PointAt(number); };
     }
 
     public bool IsGame { get; private set; }

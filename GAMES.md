@@ -11,7 +11,7 @@
 | **Red Dead Redemption 2** | белые субтитры на фоне травы и листвы | Слова слипались и искажались. Распознавание доработано |
 | **Demon's Souls** | версия для PS5 на эмуляторе KytyPS5 | Субтитры сливались с одеждой и доспехами. Распознавание доработано |
 | **MOUSE: P.I. For Hire** | HDR через ReShade и RenoDX | Картинка тускнела при переводе, теперь остаётся такой же яркой. Однажды она зависала после возврата в игру: помогли `ForceBorderless=1` и `PreventFullscreen=1` в разделе `[renodx]` файла `ReShade.ini` |
-| **Thief: The Dark Project Remastered** | полный экран, HDR через ReShade | Вместо игры появлялся старый кадр, и она не останавливалась. Исправлено. На полном экране с Vulkan монитор гаснет, переключая HDR, а с Direct3D 11 игра вылетала. Без этого обходится окно на весь экран с Direct3D 11: `v_windowmode "0"` и `r_rhirenderfamily "d3d11"` в файле `kexengine.cfg` |
+| **Thief: The Dark Project Remastered** | полный экран, HDR через ReShade | Вместо игры появлялся старый кадр, и она не останавливалась. Исправлено. На полном экране с Vulkan монитор гаснет, переключая HDR, а с Direct3D 11 игра вылетала. Без этого обходится окно на весь экран с Direct3D 11: `v_windowmode "0"` и `r_rhirenderfamily "d3d11"` в файле `kexengine.cfg`. Рукописный шрифт записок Windows не читает, поэтому программа находит слова сама, а читает их Gemini |
 
 ## English
 
@@ -24,4 +24,4 @@ Tested in these games under different conditions: on emulators, with ReShade, wi
 | **Red Dead Redemption 2** | white subtitles over grass and leaves | Words stuck together or came out garbled. Recognition was improved |
 | **Demon's Souls** | the PS5 version on the KytyPS5 emulator | Subtitles blended with clothes and armour. Recognition was improved |
 | **MOUSE: P.I. For Hire** | HDR through ReShade and RenoDX | The picture got dimmer during a translation, now it stays just as bright. Once it hung after returning to the game: `ForceBorderless=1` and `PreventFullscreen=1` in the `[renodx]` section of `ReShade.ini` helped |
-| **Thief: The Dark Project Remastered** | fullscreen, HDR through ReShade | An old frame appeared instead of the game, and the game did not stop. Fixed. In fullscreen with Vulkan the monitor goes dark while switching HDR, and with Direct3D 11 the game crashed. A borderless window with Direct3D 11 avoids both: `v_windowmode "0"` and `r_rhirenderfamily "d3d11"` in `kexengine.cfg` |
+| **Thief: The Dark Project Remastered** | fullscreen, HDR through ReShade | An old frame appeared instead of the game, and the game did not stop. Fixed. In fullscreen with Vulkan the monitor goes dark while switching HDR, and with Direct3D 11 the game crashed. A borderless window with Direct3D 11 avoids both: `v_windowmode "0"` and `r_rhirenderfamily "d3d11"` in `kexengine.cfg`. Windows cannot read the handwriting in the notes, so the program finds the words and Gemini reads them |

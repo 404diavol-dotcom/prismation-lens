@@ -27,6 +27,7 @@ partial class Overlay
     const int HeaderHeight = 66;
     const int Inset = Rim + 2;
     const int ScreenMargin = 16;
+    const int UsualAnswerHeight = 170;
     const int FailedCardHeight = 330;
     const int UsualFieldHeight = 100;
 
@@ -110,12 +111,11 @@ partial class Overlay
         preparingFrames = 0;
         isGrowing = false;
         ForgetPagePictures();
-        links.Clear();
 
         chosenArea = area;
         hasManyPhrases = phrases > 1 || selection.HasAsked;
         askedPhrases += phrases;
-        int expected = Math.Min(Height - 2 * ScreenMargin, HeaderHeight + Inset + 110 + 118 * askedPhrases);
+        int expected = Math.Min(Height - 2 * ScreenMargin, HeaderHeight + Inset + ExpectedContent);
         if (CanStay(expected))
         {
             preparing.Start();
@@ -134,6 +134,8 @@ partial class Overlay
         preparing.Start();
         Invalidate();
     }
+
+    int ExpectedContent { get { return UsualFieldHeight + UsualAnswerHeight * askedPhrases; } }
 
     // The next question opens on the same place: the eyes do not have to look for the card again.
     // But only if all the answers will fit there without covering what was chosen.
@@ -177,6 +179,21 @@ partial class Overlay
     {
         fieldHeight = UsualFieldHeight;
         FitTo(height);
+        // The card is being held: its picture has to change too.
+        if (hold != Hold.None && IsPageHidden && freshPicture == null)
+        {
+            freshPictureAt = clock.ElapsedMilliseconds + 60;
+            StartFrames();
+        }
+    }
+
+    public void ShowTitle(string text)
+    {
+        if (text != title)
+        {
+            title = text;
+            Invalidate(new Rectangle(card.X, card.Y, card.Width, HeaderHeight));
+        }
     }
 
     public void ShowFailure(string what, string details, string button)
@@ -203,33 +220,6 @@ partial class Overlay
         Invalidate();
     }
 
-    public void SetLinks(List<WordLink> fresh)
-    {
-        if (!links.Set(fresh))
-        {
-            return;
-        }
-        // The answer has changed while the card is being held: its picture has to change too.
-        if (hold != Hold.None && IsPageHidden && freshPicture == null)
-        {
-            freshPictureAt = clock.ElapsedMilliseconds + 60;
-        }
-        RouteLinks();
-        StartFrames();
-    }
-
-    void RouteLinks()
-    {
-        if (hold != Hold.None || isGrowing)
-        {
-            links.HidePaths();
-            return;
-        }
-        Rectangle visible = PageAreaIn(card);
-        visible.Height -= fieldHeight;
-        links.Route(ClientSize, selection.All.Select(x => x.Box), card, visible);
-    }
-
     // ----- place and size -----
 
     void SetCard(Rectangle place)
@@ -248,7 +238,6 @@ partial class Overlay
         Rectangle before = card;
         card = place;
         Replace(ref cardGlass, fresh);
-        RouteLinks();
         InvalidateWithShadow(before);
         InvalidateWithShadow(card);
     }
@@ -277,7 +266,6 @@ partial class Overlay
         if (hasManyPhrases)
         {
             placer.Avoid(selection.Important, 25);
-            placer.KeepLinesClear(selection.Important);
         }
 
         Rectangle best = Rectangle.Empty;

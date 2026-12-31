@@ -11,8 +11,6 @@ class CardPlacer
     public const double CoveredWord = 1e5;
 
     const double CoveredChoice = 1e9;
-    const double CrossedWord = 60;
-    const double LineBesideCard = 160;
     const int Step = 12;
     const int ScreenMargin = 16;
 
@@ -25,7 +23,6 @@ class CardPlacer
     readonly Size screen;
     readonly Rectangle chosen;
     readonly List<Obstacle> obstacles = new List<Obstacle>();
-    readonly List<Rectangle> linked = new List<Rectangle>();
 
     public bool CanCoverChosen;
 
@@ -41,12 +38,6 @@ class CardPlacer
         obstacles.AddRange(boxes.Select(x => new Obstacle { Box = Rectangle.Inflate(x, 6, 6), Weight = weight }));
     }
 
-    // Lines from these boxes to the card should cross as few other boxes as possible.
-    public void KeepLinesClear(IEnumerable<Rectangle> boxes)
-    {
-        linked.AddRange(boxes);
-    }
-
     public Rectangle FindPlace(Size size, out double cost)
     {
         int[] tops = Positions(size.Height, screen.Height);
@@ -60,10 +51,6 @@ class CardPlacer
             {
                 var place = new Rectangle(left, tops[row], size.Width, size.Height);
                 double placeCost = CostOf(place);
-                if (placeCost < bestCosts[row])
-                {
-                    placeCost += linked.Sum(x => CostOfLine(x, place));
-                }
                 if (placeCost < bestCosts[row])
                 {
                     bestCosts[row] = placeCost;
@@ -102,34 +89,6 @@ class CardPlacer
         double gapX = Math.Max(0, Math.Max(place.Left - around.Right, around.Left - place.Right));
         double gapY = Math.Max(0, Math.Max(place.Top - around.Bottom, around.Top - place.Bottom));
         return cost + Math.Sqrt(gapX * gapX + gapY * gapY) + 0.08 * Boxes.Distance(place, Boxes.Center(chosen));
-    }
-
-    // The real line goes around words, so every word on the straight way means a longer detour.
-    double CostOfLine(Rectangle from, Rectangle place)
-    {
-        Point start = Boxes.Center(from);
-        bool isAboveOrBelow = start.X > place.Left && start.X < place.Right;
-        if (isAboveOrBelow)
-        {
-            return LineBesideCard;
-        }
-        int endX = start.X <= place.Left ? place.Left : place.Right;
-        int endY = Math.Max(place.Top + 60, Math.Min(place.Bottom - 60, start.Y));
-        return CrossedWord * obstacles.Count(x => x.Weight == 1 && !x.Box.Contains(start) && Crosses(x.Box, start, endX, endY));
-    }
-
-    static bool Crosses(Rectangle box, Point start, int endX, int endY)
-    {
-        int left = Math.Max(box.Left, Math.Min(start.X, endX));
-        int right = Math.Min(box.Right, Math.Max(start.X, endX));
-        if (left > right || start.X == endX)
-        {
-            return false;
-        }
-        double slope = (endY - start.Y) / (double)(endX - start.X);
-        double a = start.Y + slope * (left - start.X);
-        double b = start.Y + slope * (right - start.X);
-        return Math.Max(a, b) >= box.Top && Math.Min(a, b) <= box.Bottom;
     }
 
     static double CostOfCovering(Rectangle place, Rectangle covered, double price, double pricePerPixel)

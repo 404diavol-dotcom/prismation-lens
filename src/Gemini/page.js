@@ -1,15 +1,17 @@
 // Runs inside the Gemini page: puts questions into the chat and tells the program what happens to them.
 //
 //   program -> page   open       a card has opened, the answers already on the page are not its own
-//                     ask        question, text, image: fill the question field
+//                     ask        question, text, image: fill the question field;
+//                                first, count: the numbers of its phrases
+//                     point      number: the translation that has to stand out, 0 for none
 //   page -> program   loaded     the page can take messages
 //                     ready      hasImage, height: the user may send the question
 //                     failed     reason: no-input, signed-out or no-text
 //                     question   height: the field of a ready question has changed
 //                     sent       the question has left
-//                     answer     height, isWritten, titles: the answer has changed
+//                     answer     height, isWritten, words: the answer has changed
 //                     silent     Gemini did not answer
-//                     pointer    position within the page, from 0 to 1
+//                     pointer    position within the page, from 0 to 1; number: the translation under it
 //
 // card.css draws every stage by data-stage of the page and shows only the answers marked with data-on-card.
 (() => {
@@ -56,6 +58,11 @@
   const oldAnswers = new Set();
   let cardAnswers = [];
 
+  // Phrases are numbered through the whole card: { first, count } of the question and of every answer.
+  const NO_PHRASES = { first: 0, count: 0 };
+  let askedPhrases = NO_PHRASES;
+  const phrasesOf = new Map();
+
   // ----- messages -----
 
   // Keep selection, scrolling and clicks in WebView2. Only the glass needs a copy.
@@ -63,8 +70,9 @@
   let lastMove;
   function sendPointer(event, pressed) {
     if (!question || !innerWidth || !innerHeight) return;
+    pointAt(0);
     program.postMessage({
-      type: 'pointer', question, pressed,
+      type: 'pointer', question, pressed, number: numberOf(event.target),
       x: event.clientX / innerWidth, y: event.clientY / innerHeight
     });
   }
@@ -109,6 +117,8 @@
       openCard();
     } else if (data.type === 'ask') {
       ask(data);
+    } else if (data.type === 'point') {
+      pointAt(data.number);
     }
   });
 
@@ -123,6 +133,8 @@
     cancelMove();
     question = 0;
     cardAnswers = [];
+    phrasesOf.clear();
+    pointAt(0);
     findAll('[data-on-card]').forEach(x => delete x.dataset.onCard);
     setStage('idle');
   }
@@ -157,6 +169,9 @@
     }
 
     rememberOldAnswers();
+    askedPhrases = { first: request.first, count: request.count };
+    const isNumbered = request.first + request.count > 2;
+    document.documentElement.toggleAttribute('data-numbered', isNumbered);
     setStage('ready');
     report('ready', { hasImage, height: fieldHeight() });
   }
@@ -273,6 +288,8 @@
     if (newest && !oldAnswers.has(newest.id) && hasText(newest)) {
       oldAnswers.add(newest.id);
       cardAnswers.push(newest.id);
+      phrasesOf.set(newest.id, askedPhrases);
+      askedPhrases = NO_PHRASES;
       setStage('answering');
       watchAnswer();
     } else if (hasTakenTooLong()) {
@@ -301,15 +318,20 @@
       startWaiting();
       return;
     }
-    const answers = cardAnswers.map(id => document.getElementById(id)).filter(x => x !== null);
+    const answers = answersOnCard();
     answers.forEach(x => x.closest(ANSWER_ROW).dataset.onCard = '');
     if (answers.length > 0) {
+      const titles = numberAnswers();
       report('answer', {
         height: answersHeight(answers),
         isWritten: endedAt > 0 || !isStopSeen,
-        titles: answers.flatMap(titlesOf)
+        words: titles.map(x => wordUnder(x.element)).filter(x => x !== '')
       });
     }
+  }
+
+  function answersOnCard() {
+    return cardAnswers.map(id => document.getElementById(id)).filter(x => x !== null);
   }
 
   // The user has typed one more question right on the card.
@@ -334,35 +356,91 @@
     return Math.ceil(rows[rows.length - 1].bottom - rows[0].top + find(FIELD_AREA).offsetHeight) + 8;
   }
 
-  // Where every translation stands: the line from the word on the screen ends there.
-  function titlesOf(answer) {
-    return [...answer.querySelectorAll(TITLE)].map((title, index) => {
-      const firstLine = linesOf(title)[0];
-      return {
-        answerId: answer.id,
-        index,
-        word: firstTextOf(title.nextElementSibling),
-        y: firstLine ? firstLine.top + firstLine.height / 2 : -1
-      };
+  // ----- numbers of translations: the same as on the words on the screen -----
+
+  function numberAnswers() {
+    const titles = answersOnCard().flatMap(numberTitles);
+    hideWrittenNumbers(titles);
+    showPointed();
+    return titles;
+  }
+
+  // Gemini writes "2. translation". If it has forgotten the number, the order tells it.
+  function numberTitles(answer) {
+    const { first, count } = phrasesOf.get(answer.id);
+    return [...answer.querySelectorAll(TITLE)].map((element, index) => {
+      const text = firstTextIn(element);
+      const written = text?.data.match(/^\s*(\d+)[.)]\s*/);
+      const isAsked = written && +written[1] >= first && +written[1] < first + count;
+      const number = isAsked ? +written[1] : index < count ? first + index : 0;
+      if (number > 0) {
+        element.dataset.number = number;
+      }
+      return { element, writtenNumber: isAsked ? rangeOf(text, written[0].length) : null };
     });
   }
 
-  function linesOf(element) {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    return range.getClientRects();
+  // The badge from card.css takes the place of the number written by Gemini.
+  function hideWrittenNumbers(titles) {
+    if (!document.documentElement.hasAttribute('data-numbered')) {
+      return;
+    }
+    const written = titles.filter(x => x.writtenNumber);
+    written.forEach(x => {
+      x.element.style.setProperty('--written-width', x.writtenNumber.getBoundingClientRect().width + 'px');
+    });
+    CSS.highlights.set('written-number', new Highlight(...written.map(x => x.writtenNumber)));
   }
 
-  // The paragraph after a translation starts with the English word.
-  function firstTextOf(element) {
-    const texts = element ? document.createTreeWalker(element, NodeFilter.SHOW_TEXT) : null;
-    while (texts && texts.nextNode()) {
-      const text = texts.currentNode.data.trim();
-      if (text !== '') {
-        return text;
+  function rangeOf(text, length) {
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, length);
+    return range;
+  }
+
+  function numberOf(element) {
+    let block = element.closest('.markdown > *');
+    while (block && !block.dataset.number) {
+      block = block.previousElementSibling;
+    }
+    return block ? +block.dataset.number : 0;
+  }
+
+  let pointed = 0;
+
+  // One translation stands out and comes into view, the others fade.
+  function pointAt(number) {
+    if (number !== pointed) {
+      pointed = number;
+      showPointed();
+      find('[data-pointed]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }
+
+  function showPointed() {
+    const title = find(`[data-on-card] [data-number='${pointed}']`);
+    document.documentElement.toggleAttribute('data-pointing', title !== null);
+    findAll('[data-pointed]').forEach(x => delete x.dataset.pointed);
+    for (let block = title; block && (block === title || !block.dataset.number); block = block.nextElementSibling) {
+      block.dataset.pointed = '';
+    }
+  }
+
+  // The paragraph after a translation starts with the English word: "lamb [læm]".
+  function wordUnder(title) {
+    const text = title.nextElementSibling && firstTextIn(title.nextElementSibling);
+    return text ? text.data.split(/[\[→]/)[0].trim() : '';
+  }
+
+  function firstTextIn(element) {
+    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      if (texts.currentNode.data.trim() !== '') {
+        return texts.currentNode;
       }
     }
-    return '';
+    return null;
   }
 
   // ----- helpers -----
@@ -404,9 +482,17 @@
     }
   }
 
+  // Gemini rebuilds the titles while it writes: they get their numbers back before they are drawn.
+  function onContentChange() {
+    if (stage === 'answering') {
+      numberAnswers();
+    }
+    onPageChange();
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     setStage('idle');
-    new MutationObserver(onPageChange).observe(document.body, {
+    new MutationObserver(onContentChange).observe(document.body, {
       childList: true, subtree: true, characterData: true, attributeFilter: ['aria-label']
     });
     window.addEventListener('scroll', onPageChange, true);

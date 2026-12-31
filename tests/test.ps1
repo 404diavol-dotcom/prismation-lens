@@ -14,6 +14,11 @@ try {
     if ($LASTEXITCODE) { throw "Selection test compilation failed" }
     & .\SelectionTests.exe
     if ($LASTEXITCODE) { throw "Selection tests failed" }
+    $ink = "InkWords", "InkSheet", "TextLine", "LinePlace", "Range", "TextRow", "Vocabulary", "SpellChecker", "PixelFilters", "Word", "Boxes" | ForEach-Object { "$_.cs" }
+    & $compiler /nologo /unsafe /optimize+ /out:InkTests.exe "$PSScriptRoot\InkTests.cs" (Get-ChildItem "$root\src" -Recurse -Include $ink).FullName
+    if ($LASTEXITCODE) { throw "Ink test compilation failed" }
+    & .\InkTests.exe
+    if ($LASTEXITCODE) { throw "Ink tests failed" }
     & $compiler /nologo /platform:x64 /optimize+ /out:RecognitionTests.exe "$PSScriptRoot\RecognitionTests.cs"
     if ($LASTEXITCODE) { throw "OCR test compilation failed" }
     & .\RecognitionTests.exe

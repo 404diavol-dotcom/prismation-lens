@@ -8,7 +8,7 @@ word [IPA] (simple respelling, stressed syllable in capitals)
 
 > up to 3 other meanings separated by semicolons
 
-If several separate words or phrases are selected, they are divided by | and outlined separately. Write a separate block like this for each one, in order. Never join them into one line and do not explain that they are unrelated.
+If several separate words or phrases are selected, they are numbered, and the red frames have the same numbers. Write a separate block like this for each one, in order, with its number: ## 2. meaning. Never join them into one line and do not explain that they are unrelated.
 
 Rules:
 1. Explain only the selection. Do not explain or retell the rest of the text on the screen, even partly: I am learning and want to work it out without hints.

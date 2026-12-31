@@ -8,8 +8,11 @@ sealed class PixelFilters : IDisposable
 {
     const int ColumnsPerTask = 64;
 
+    const int EdgeAroundWord = 3;
+
     readonly int width, height;
     readonly ParallelOptions work;
+    readonly byte[] brightness;
 
     public readonly Bitmap Bright, Dark, White;
 
@@ -22,6 +25,7 @@ sealed class PixelFilters : IDisposable
         var highest = new byte[count];
         var lowest = new byte[count];
         ReadChannels(frame, highest, lowest);
+        brightness = highest;
 
         int radius = Math.Max(4, height / 200);
         var rows = new byte[count];
@@ -44,6 +48,33 @@ sealed class PixelFilters : IDisposable
             Dispose();
             throw;
         }
+    }
+
+    // Letters make the box of a word darker or lighter than the paper right around it.
+    public bool IsDarkText(Rectangle word)
+    {
+        Rectangle outer = Rectangle.Inflate(word, EdgeAroundWord, EdgeAroundWord);
+        long inside = SumOfBrightness(word), around = SumOfBrightness(outer) - inside;
+        long insideArea = AreaOf(word), aroundArea = AreaOf(outer) - insideArea;
+        return inside * aroundArea < around * insideArea;
+    }
+
+    long SumOfBrightness(Rectangle box)
+    {
+        box.Intersect(new Rectangle(0, 0, width, height));
+        long sum = 0;
+        for (int y = box.Top; y < box.Bottom; y++)
+        for (int x = box.Left; x < box.Right; x++)
+        {
+            sum += brightness[y * width + x];
+        }
+        return sum;
+    }
+
+    long AreaOf(Rectangle box)
+    {
+        box.Intersect(new Rectangle(0, 0, width, height));
+        return box.Width * box.Height;
     }
 
     unsafe void ReadChannels(Bitmap frame, byte[] highest, byte[] lowest)

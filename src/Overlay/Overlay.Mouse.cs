@@ -21,9 +21,9 @@ partial class Overlay
     // Choosing words. A stroke is a click or a frame, from the press to the release.
     const int ClickSlack = 8;
     Word hovered;
-    Point pressedAt, pointer;
+    Point pressedAt, pointer, restingMouse;
     MouseButtons choosingButton;
-    bool isChoosing;
+    bool isChoosing, isMouseResting;
     readonly List<Tuple<Point, Point>> earlyStrokes = new List<Tuple<Point, Point>>();
     Rectangle translateButton;
     Bitmap buttonGlass;
@@ -92,6 +92,7 @@ partial class Overlay
             return;
         }
         UpdateHoveredWord(e.Location);
+        PointFromFrame(e.Location);
         Cursor = CursorAt(e.Location);
     }
 
@@ -127,6 +128,7 @@ partial class Overlay
         Point point = new Point(area.X + (int)(report.X * area.Width), area.Y + (int)(report.Y * area.Height));
         UpdateHoveredButtons(point);
         UpdateHoveredWord(point);
+        PointAt(report.Number);
         MoveLight(point);
         if (report.Pressed) Stamp(point);
     }
@@ -216,6 +218,38 @@ partial class Overlay
             }
         }
         hovered = word;
+    }
+
+    // The mouse still lies on the word that was clicked last: this is not pointing yet.
+    void LetMouseRest()
+    {
+        restingMouse = PointToClient(Cursor.Position);
+        isMouseResting = true;
+    }
+
+    // The translation of the phrase under the mouse stands out on the card.
+    void PointFromFrame(Point point)
+    {
+        isMouseResting = isMouseResting && Boxes.Distance(new Rectangle(point, Size.Empty), restingMouse) < ClickSlack;
+        bool isOnFrame = IsCardOpen && !card.Contains(point) && !isMouseResting;
+        int number = isOnFrame ? marks.NumberAt(point) : 0;
+        if (number != marks.Pointed)
+        {
+            PointAt(number);
+            if (PhrasePointed != null)
+            {
+                PhrasePointed(number);
+            }
+        }
+    }
+
+    void PointAt(int number)
+    {
+        if (number != marks.Pointed)
+        {
+            marks.Pointed = number;
+            marks.Areas.ToList().ForEach(Invalidate);
+        }
     }
 
     Cursor CursorAt(Point point)
@@ -463,7 +497,6 @@ partial class Overlay
         {
             Cursor.Position = PointToScreen(drawnPointer);
         }
-        RouteLinks();
         InvalidateWithShadow(card);
 
         if (IsPageHidden && resized)
@@ -487,7 +520,6 @@ partial class Overlay
             HideSystemPointer(false);
             hold = Hold.None;
             settling.Stop();
-            RouteLinks();
             Invalidate();
             if (IsPageHidden)
             {

@@ -170,7 +170,6 @@ partial class Overlay
         {
             Grow();
         }
-        links.NextFrame();
         if (IsPageHidden)
         {
             FadePicture();
@@ -218,7 +217,7 @@ partial class Overlay
             }
         }
         bool isPictureChanging = IsPageHidden && (freshPicture != null || freshPictureAt != Never);
-        if (isGrowing || links.IsDrawing || isPictureChanging || lightMoving) return true;
+        if (isGrowing || isPictureChanging || lightMoving) return true;
 
         // Fading marks alone do not need a wake-up on every monitor refresh.
         if (hasImprint && frameTimer.Interval != 32) frameTimer.Interval = 32;
