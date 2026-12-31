@@ -110,7 +110,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 | Red Dead Redemption 2 | субтитры на пёстром фоне |
 | Demon's Souls | версия для PS5 на эмуляторе |
 | MOUSE: P.I. For Hire | HDR через ReShade |
-| Thief: The Dark Project Remastered | игра захватывает весь экран, с ReShade |
+| Thief: The Dark Project Remastered | полный экран, HDR через ReShade |
 
 Какие трудности были в каждой и как они решились, написано в [GAMES.md](GAMES.md).
 
@@ -237,7 +237,7 @@ Tested in these games under different conditions:
 | Red Dead Redemption 2 | subtitles over a busy background |
 | Demon's Souls | the PS5 version on an emulator |
 | MOUSE: P.I. For Hire | HDR through ReShade |
-| Thief: The Dark Project Remastered | takes over the whole screen, with ReShade |
+| Thief: The Dark Project Remastered | fullscreen, HDR through ReShade |
 
 [GAMES.md](GAMES.md) tells what was tricky in each of them and how it was solved.
 
