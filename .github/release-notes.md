@@ -1,13 +1,9 @@
 **Русский**
-- Рукописные записки, например в Thief: теперь можно выбрать любое слово. Программа находит слова сама, а читает их Gemini по картинке.
-- Вместо линий у слова и его перевода одинаковый номер и цвет. Наведите мышь на слово, и выделится его перевод, и наоборот.
-- Перевод больше не попадает к чужому слову.
-- Фраза на двух строках обводится точно, без лишнего текста.
-- Обновляетесь? Распакуйте новую версию поверх старой, входить в Google заново не нужно.
+- В настройках появился переключатель «Запускать вместе с Windows». Отдельный скрипт для этого больше не нужен.
+- Инструкция стала понятнее: в ней написано, что нажать, если Windows предупредит при первом запуске.
+- Обновляетесь? Закройте программу и распакуйте новую версию поверх старой, входить в Google заново не нужно.
 
 **English**
-- Handwritten notes, such as those in Thief: you can now pick any word. The program finds the words, and Gemini reads them from the picture.
-- Instead of lines, a word and its translation share a number and a colour. Point at a word to highlight its translation, or the other way round.
-- A translation no longer ends up with the wrong word.
-- A phrase on two lines is framed exactly, without extra text.
-- Updating? Unpack the new version over the old one, no need to sign in to Google again.
+- The settings now have a "Start with Windows" switch. You no longer need a separate script for that.
+- The setup steps are clearer: they say what to click if Windows warns you on the first start.
+- Updating? Close the program and unpack the new version over the old one, no need to sign in to Google again.

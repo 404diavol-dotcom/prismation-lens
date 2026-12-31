@@ -8,7 +8,7 @@ using System.Windows.Forms;
 class SettingsForm : CardForm
 {
     const int FormWidth = 560;
-    const int FormHeight = 902;
+    const int FormHeight = 960;
     const int Rim = 28;
     const int GlassRadius = 36;
     const int Side = 38;
@@ -22,7 +22,8 @@ class SettingsForm : CardForm
         new Rectangle(Side, 92, PanelWidth, 158),
         new Rectangle(Side, 262, PanelWidth, 212),
         new Rectangle(Side, 486, PanelWidth, 178),
-        new Rectangle(Side, 742, PanelWidth, 130)
+        new Rectangle(Side, 676, PanelWidth, 46),
+        new Rectangle(Side, 800, PanelWidth, 130)
     };
 
     static readonly Rectangle ChatBox = new Rectangle(TextLeft, 324, 300, 36);
@@ -33,11 +34,12 @@ class SettingsForm : CardForm
     readonly KeyField hotkey, hotkeyAnywhere;
     readonly TextBox chat;
     readonly PillButton[] loadingButtons = new PillButton[3];
-    readonly PillButton[] imprintButtons = new PillButton[2];
+    readonly PillButton[] imprintButtons, autostartButtons;
     readonly Slider textSize, density;
     readonly Timer watch = new Timer { Interval = 350 };
 
     BrowserLoading loading;
+    bool startWithWindows;
     string warning = "";
 
     Rectangle screen;
@@ -70,15 +72,18 @@ class SettingsForm : CardForm
         density = AddSlider(572, 50, 95, settings.GlassDensity);
         density.Changed += RenderGlass;
         chat.ContextMenuStrip = GlassMenu.ForEdit(chat, () => density.Current);
-        AddImprintButtons(settings.CursorImprint);
+        imprintButtons = AddOnOffButtons(612, ChooseImprint);
+        ChooseImprint(settings.CursorImprint);
+        autostartButtons = AddOnOffButtons(682, ChooseAutostart);
+        ChooseAutostart(Autostart.IsOn);
 
-        AddButton("Промпт", "Prompt", new Rectangle(Side, 690, 110, 40), () => AppInfo.OpenInNotepad(Settings.RulesPath));
-        AddButton("Отмена", "Cancel", new Rectangle(Side + PanelWidth - 274, 690, 114, 40), Close);
-        AddButton("Сохранить", "Save", new Rectangle(Side + PanelWidth - 150, 690, 150, 40), SaveAndClose).IsPrimary = true;
+        AddButton("Промпт", "Prompt", new Rectangle(Side, 748, 110, 40), () => AppInfo.OpenInNotepad(Settings.RulesPath));
+        AddButton("Отмена", "Cancel", new Rectangle(Side + PanelWidth - 274, 748, 114, 40), Close);
+        AddButton("Сохранить", "Save", new Rectangle(Side + PanelWidth - 150, 748, 150, 40), SaveAndClose).IsPrimary = true;
         AddLanguageButtons(FormWidth - 72, Rim + 6);
-        Controls.Add(new SiteLink { Left = TextLeft, Top = 772, Width = TextWidth });
+        Controls.Add(new SiteLink { Left = TextLeft, Top = 830, Width = TextWidth });
 
-        AddButton("Сообщить об ошибке", "Report a bug", new Rectangle((FormWidth - 210) / 2, 826, 210, 36), BugReport.Open);
+        AddButton("Сообщить об ошибке", "Report a bug", new Rectangle((FormWidth - 210) / 2, 884, 210, 36), BugReport.Open);
 
         EnableGlassInput();
         CaptureScreen();
@@ -148,20 +153,33 @@ class SettingsForm : CardForm
         Invalidate();
     }
 
-    void AddImprintButtons(bool enabled)
+    PillButton[] AddOnOffButtons(int top, Action<bool> choose)
     {
         const int width = 104, gap = 8;
         int right = TextLeft + TextWidth;
-        imprintButtons[0] = AddButton("Вкл.", "On", new Rectangle(right - 2 * width - gap, 612, width, 34), () => ChooseImprint(true));
-        imprintButtons[1] = AddButton("Выкл.", "Off", new Rectangle(right - width, 612, width, 34), () => ChooseImprint(false));
-        ChooseImprint(enabled);
+        return new[]
+        {
+            AddButton("Вкл.", "On", new Rectangle(right - 2 * width - gap, top, width, 34), () => choose(true)),
+            AddButton("Выкл.", "Off", new Rectangle(right - width, top, width, 34), () => choose(false))
+        };
+    }
+
+    static void ShowChoice(PillButton[] onOff, bool isOn)
+    {
+        onOff[0].IsPrimary = isOn;
+        onOff[1].IsPrimary = !isOn;
+    }
+
+    void ChooseAutostart(bool enabled)
+    {
+        startWithWindows = enabled;
+        ShowChoice(autostartButtons, enabled);
     }
 
     void ChooseImprint(bool enabled)
     {
         cursorImprint = enabled;
-        imprintButtons[0].IsPrimary = enabled;
-        imprintButtons[1].IsPrimary = !enabled;
+        ShowChoice(imprintButtons, enabled);
         if (glass != null)
         {
             glass.ImprintsEnabled = enabled;
@@ -224,6 +242,10 @@ class SettingsForm : CardForm
                 { "glass", density.Current.ToString() },
                 { "cursor_imprint", cursorImprint ? "1" : "0" }
             });
+            if (startWithWindows != Autostart.IsOn)
+            {
+                Autostart.Set(startWithWindows);
+            }
         }
         catch (Exception e)
         {
@@ -440,8 +462,9 @@ class SettingsForm : CardForm
         PaintKeys(g);
         PaintGemini(g);
         PaintLook(g);
+        PaintLine(g, Language.Pick("Запускать вместе с Windows", "Start with Windows"), 682);
         PaintAuthor(g);
-        PaintCentered(g, warning, FormText.Caption, Color.FromArgb(255, 180, 180), 666);
+        PaintCentered(g, warning, FormText.Caption, Color.FromArgb(255, 180, 180), 724);
     }
 
     static void PaintKeys(Graphics g)
@@ -487,8 +510,8 @@ class SettingsForm : CardForm
         string scam = Language.Pick(
             "Если вы заплатили, вас обманули. Автор: ",
             "If you paid for it, you were scammed. Author: ");
-        PaintCentered(g, free, FormText.Value, Theme.Text, 748);
-        PaintCentered(g, scam + AppInfo.Author, FormText.Caption, FormText.Secondary, 798);
+        PaintCentered(g, free, FormText.Value, Theme.Text, 806);
+        PaintCentered(g, scam + AppInfo.Author, FormText.Caption, FormText.Secondary, 856);
     }
 
     string AboutLoading()

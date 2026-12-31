@@ -1,10 +1,10 @@
 using System.Reflection;
 
 // The release workflow checks this version against the git tag.
-[assembly: AssemblyVersion("1.7.0.0")]
-[assembly: AssemblyFileVersion("1.7.0.0")]
+[assembly: AssemblyVersion("1.7.1.0")]
+[assembly: AssemblyFileVersion("1.7.1.0")]
 
-[assembly: AssemblyInformationalVersion("1.7.0")]
+[assembly: AssemblyInformationalVersion("1.7.1")]
 [assembly: AssemblyTitle(AppInfo.Name)]
 [assembly: AssemblyProduct(AppInfo.Name)]
 [assembly: AssemblyCompany(AppInfo.Author)]

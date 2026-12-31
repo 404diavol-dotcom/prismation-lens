@@ -53,7 +53,9 @@
 
 Свой чат заводить не обязательно. Без него всё тоже работает, просто вопросы будут попадать в новые чаты.
 
-Чтобы программа запускалась вместе с Windows, щёлкните правой кнопкой по файлу `autostart.ps1` и выберите «Выполнить с помощью PowerShell». Папку с программой после этого не переносите, а если перенесли, повторите. А если хотите собрать её из кода сами, хватит одной команды, компилятор уже есть в Windows:
+Чтобы программа запускалась вместе с Windows, включите это в настройках: «Запускать вместе с Windows». Если потом перенесёте папку с программой, включите ещё раз.
+
+Хотите собрать программу из кода сами? Хватит одной команды, компилятор уже есть в Windows:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
@@ -61,13 +63,10 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 Код лежит в `src`, каждая папка отвечает за своё: `Game` замораживает игру, `Recognition` находит слова, `Overlay` рисует карточку, `Look` отвечает за стекло, `Gemini` работает с чатом, `Forms` за окна настроек, `Windows` за вызовы системы, `App` соединяет всё вместе.
 
-### Две версии
-- **На WebView2, начиная с 1.3.0.** Основная: памяти уходит меньше, Firefox не нужен. Всё описание на этой странице о ней.
-- **На Firefox, до 1.2.3 включительно.** Прошлая: для неё нужен Firefox, и памяти она занимает больше. Она есть, но больше не развивается.
+### Сколько памяти нужно
+С открытой карточкой программа занимает около 600 МБ вместе с чатом Gemini. До первого перевода ей хватает 16 МБ, а между переводами около 6. Это замеры версии 1.7.1 на моём компьютере, у вас числа могут немного отличаться.
 
-На одной и той же сцене с открытой карточкой у версии 1.3.0 вышло около 550 МБ вместо 810. Между переводами обе почти ничего не занимают.
-
-Переходите со старой версии? Распакуйте новую поверх и один раз войдите в Google заново. Папку `firefox-profile` после этого можно удалить.
+**Старая версия на Firefox** устарела и больше не поддерживается. Если она вам всё-таки нужна, последняя такая сборка, [1.2.3](https://github.com/404diavol-dotcom/prismation-lens/releases/tag/v1.2.3), лежит в старых релизах. Переходите с неё на новую? Распакуйте новую поверх и один раз войдите в Google заново. Папку `firefox-profile` после этого можно удалить.
 
 ### Как пользоваться
 | Что сделать | Как |
@@ -100,8 +99,8 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 **Игры в окне.** Они замораживаются так же, как полноэкранные. Если хотите, чтобы Gemini знал, что перед ним именно игра, впишите имя её exe в `settings.txt`: `windowed_games=yakuza0.exe, mygame.exe`. Имя видно в Диспетчере задач на вкладке «Подробности». После этого закройте программу (правая кнопка по значку призмы → «Выход») и запустите снова. Файл лежит в `%LOCALAPPDATA%\Prismation` или рядом с программой, если вы храните его там.
 
 ### Настройки
-Щёлкните левой кнопкой по призме возле часов. Здесь меняются язык, клавиши, ссылка на чат, размер текста и плотность стекла. Там же можно решить, когда загружать Gemini:
-- **Каждый раз.** Памяти уходит меньше всего, но каждого перевода придётся ждать около 4 секунд.
+Щёлкните левой кнопкой по призме возле часов. Здесь меняются язык, клавиши, ссылка на чат, размер текста, плотность стекла и запуск вместе с Windows. Там же можно решить, когда загружать Gemini:
+- **Каждый раз.** Памяти уходит меньше всего, но чат при каждом переводе загружается заново. У меня это занимает около половины секунды, при медленном интернете выйдет дольше.
 - **При первом.** До первого перевода память свободна, потом всё быстро.
 - **Заранее.** Быстро с самого начала, но чат загружается ещё до первого перевода.
 
@@ -191,7 +190,9 @@ The chat opens in the program's own window, and browser extensions do not work t
 
 You don't have to set up a chat of your own. Everything works without it, the questions just go to new chats.
 
-To start the program with Windows, right-click `autostart.ps1` and choose "Run with PowerShell". Do not move the program folder after that, or do this again if you did. To build it from the code yourself, one command is enough, since the compiler comes with Windows:
+To start the program with Windows, turn on "Start with Windows" in the settings. If you move the program folder later, turn it on again.
+
+To build the program from the code yourself, one command is enough, since the compiler comes with Windows:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
@@ -199,13 +200,10 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 The code is in `src`, one folder for each job: `Game` freezes the game, `Recognition` finds the words, `Overlay` draws the card, `Look` makes the glass, `Gemini` works with the chat, `Forms` holds the settings windows, `Windows` talks to the system, and `App` ties it all together.
 
-### Two versions
-- **On WebView2, from 1.3.0.** The main one: it takes less memory and does not need Firefox. Everything on this page is about it.
-- **On Firefox, up to 1.2.3.** The previous one: it needs Firefox and takes more memory. It exists, but it is no longer developed.
+### How much memory it needs
+With the card open, the program takes about 600 MB together with the Gemini chat. Before the first translation it needs only 16 MB, and between translations about 6. I measured version 1.7.1 on my own computer, so your numbers may differ a little.
 
-On the same scene with the card open, version 1.3.0 took about 550 MB instead of 810. Between translations both take almost nothing.
-
-Moving from the old version? Unpack the new one over it and sign in to Google once more. After that you can delete the `firefox-profile` folder.
+**The old Firefox version** is outdated and no longer supported. If you still need it, the last such build, [1.2.3](https://github.com/404diavol-dotcom/prismation-lens/releases/tag/v1.2.3), is in the old releases. Moving from it to the new one? Unpack the new version over it and sign in to Google once more. After that you can delete the `firefox-profile` folder.
 
 ### How to use it
 | What to do | How |
@@ -238,8 +236,8 @@ Since version 1.7.0 there are no more lines between words and translations. On a
 **Games in a window.** They freeze just like fullscreen ones. If you want Gemini to know it is looking at a game, add its exe name to `settings.txt`: `windowed_games=yakuza0.exe, mygame.exe`. You can find the name in Task Manager, on the Details tab. Then close the program (right-click the prism → "Exit") and start it again. The file is in `%LOCALAPPDATA%\Prismation`, or next to the program if you keep it there.
 
 ### Settings
-Left-click the prism near the clock. Here you change the language, the keys, the chat link, the text size and the glass density. You also decide when Gemini loads:
-- **Every time.** Uses the least memory, but each answer takes about 4 seconds longer.
+Left-click the prism near the clock. Here you change the language, the keys, the chat link, the text size, the glass density and whether the program starts with Windows. You also decide when Gemini loads:
+- **Every time.** Uses the least memory, but the chat loads again for each translation. For me that takes about half a second, and longer on a slow connection.
 - **On first use.** No memory is used until the first question, then everything is fast.
 - **In advance.** Fast from the start, but the chat is loaded before you need it.
 
